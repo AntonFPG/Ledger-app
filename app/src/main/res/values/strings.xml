@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Sledger</string>
+    <string name="tagline_subtitle">Smart Personal Loan Ledger</string>
+    <string name="nav_ledger">Ledger</string>
+    <string name="nav_borrowers">Borrowers</string>
+    <string name="nav_audit">Audit</string>
+    <string name="nav_settings">Vault</string>
+    <string name="action_new_loan">New Loan</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_empty_ledger_art">Archival ledger book and verification seal illustration</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_delete_digit">Delete digit</string>
+    <string name="cd_locked_loan">Loan permanently sealed</string>
+</resources>

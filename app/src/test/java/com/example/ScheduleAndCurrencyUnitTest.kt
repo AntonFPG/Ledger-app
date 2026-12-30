@@ -1,0 +1,272 @@
+package com.example
+
+import com.example.data.AuditActionType
+import com.example.data.AuditLog
+import com.example.data.Borrower
+import com.example.data.FundingSource
+import com.example.data.Installment
+import com.example.data.InstallmentStatus
+import com.example.data.LedgerBackupCodec
+import com.example.data.Loan
+import com.example.data.LoanStatus
+import com.example.data.PaymentReceipt
+import com.example.data.ReceiptExportEngine
+import com.example.domain.BiMonthlyRule
+import com.example.domain.CurrencyFormatter
+import com.example.domain.InterestType
+import com.example.domain.LateFeeType
+import com.example.domain.LedgerDate
+import com.example.domain.RepaymentFrequency
+import com.example.domain.ScheduleGenerator
+import com.example.notifications.PaymentAlertScheduler
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ScheduleAndCurrencyUnitTest {
+
+    @Test
+    fun biMonthlyFixed15AndEndHandlesFebruaryAndShortMonths() {
+        val schedule = ScheduleGenerator.generate(
+            principalCents = 1_000_000L,
+            interestType = InterestType.FLAT_MONTHLY,
+            interestRateBps = 500,
+            durationMonths = 2,
+            frequency = RepaymentFrequency.BI_MONTHLY,
+            biMonthlyRule = BiMonthlyRule.FIXED_15_END,
+            disbursementDate = LedgerDate(2026, 1, 31),
+        )
+
+        assertEquals(4, schedule.installmentCount)
+        assertEquals(100_000L, schedule.totalInterestCents)
+        assertEquals(1_100_000L, schedule.totalPayableCents)
+        assertEquals(
+            listOf("2026-02-15", "2026-02-28", "2026-03-15", "2026-03-31"),
+            schedule.installments.map { it.dueDate.toIsoString() },
+        )
+        assertEquals(schedule.totalPayableCents, schedule.installments.sumOf { it.expectedAmountCents })
+    }
+
+    @Test
+    fun biMonthlyLeapYearFebruaryUses29thAndExactCentavoSum() {
+        val schedule = ScheduleGenerator.generate(
+            principalCents = 1_000_000L,
+            interestType = InterestType.ZERO_INTEREST,
+            interestRateBps = 0,
+            durationMonths = 3,
+            frequency = RepaymentFrequency.BI_MONTHLY,
+            biMonthlyRule = BiMonthlyRule.FIXED_15_END,
+            disbursementDate = LedgerDate(2028, 1, 31),
+        )
+
+        assertEquals(6, schedule.installmentCount)
+        assertEquals("2028-02-29", schedule.installments[1].dueDate.toIsoString())
+        assertEquals(1_000_000L, schedule.installments.sumOf { it.expectedAmountCents })
+        assertEquals(166_666L, schedule.installments[0].expectedAmountCents)
+        assertEquals(166_670L, schedule.installments.last().expectedAmountCents)
+    }
+
+    @Test
+    fun monthlyScheduleClampsJan31ToFeb28AndApr30() {
+        val schedule = ScheduleGenerator.generate(
+            principalCents = 600_000L,
+            interestType = InterestType.FLAT_TOTAL,
+            interestRateBps = 1000,
+            durationMonths = 4,
+            frequency = RepaymentFrequency.MONTHLY,
+            biMonthlyRule = BiMonthlyRule.NONE,
+            disbursementDate = LedgerDate(2026, 1, 31),
+        )
+
+        assertEquals(4, schedule.installmentCount)
+        assertEquals(660_000L, schedule.totalPayableCents)
+        assertEquals(
+            listOf("2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31"),
+            schedule.installments.map { it.dueDate.toIsoString() },
+        )
+    }
+
+    @Test
+    fun phpCurrencyFormattingAndParsingAreCentavoExact() {
+        assertEquals("₱12,500.75", CurrencyFormatter.formatPhp(1_250_075L))
+        assertEquals("-₱250.00", CurrencyFormatter.formatPhp(-25_000L))
+        assertEquals(1_250_075L, CurrencyFormatter.parsePesosToCentsOrNull("12,500.75"))
+        assertEquals(50_050L, CurrencyFormatter.parsePesosToCentsOrNull("500.5"))
+        assertNull(CurrencyFormatter.parsePesosToCentsOrNull("12.345"))
+        assertEquals(500L, ScheduleGenerator.calculateLateFeeCents(10_000L, LateFeeType.PERCENT_BPS, 500L))
+    }
+
+    @Test
+    fun sevenDayAdvanceAlertEngineComputesExactLeadDatesAndUrgency() {
+        val today = LedgerDate(2026, 2, 8)
+        val activeLoan = Loan(
+            id = "loan_1",
+            borrowerId = "brw_1",
+            borrowerName = "Maria Santos",
+            principalCents = 500_000L,
+            disbursementDateIso = "2026-01-15",
+            totalPayableCents = 550_000L,
+            remainingBalanceCents = 550_000L,
+            status = LoanStatus.ACTIVE.name,
+            locked = false,
+        )
+        val openInstallments = listOf(
+            Installment("loan_1_01", "loan_1", 1, "2026-02-15", 275_000L, status = InstallmentStatus.PENDING.name),
+            Installment("loan_1_02", "loan_1", 2, "2026-03-15", 275_000L, status = InstallmentStatus.PENDING.name),
+        )
+
+        val alerts = PaymentAlertScheduler.buildAlertItems(listOf(activeLoan), openInstallments, today)
+        assertEquals(2, alerts.size)
+        assertEquals("2026-02-08", alerts[0].alertDateIso)
+        assertEquals(7L, alerts[0].daysUntilDue)
+        assertTrue(alerts[0].isWithinSevenDays)
+        assertEquals("In 7d", alerts[0].badgeText)
+
+        assertEquals("2026-03-08", alerts[1].alertDateIso)
+        assertFalse(alerts[1].isWithinSevenDays)
+    }
+
+    @Test
+    fun nativeSourceInterestAndMyActualInterestCombineAndDifferentiateAccurately() {
+        // ₱10,000 principal, 3% monthly native interest (source), 5% monthly my interest, 3 months
+        val schedule = ScheduleGenerator.generate(
+            principalCents = 1_000_000L,
+            interestType = InterestType.FLAT_MONTHLY,
+            interestRateBps = 500,
+            durationMonths = 3,
+            frequency = RepaymentFrequency.MONTHLY,
+            biMonthlyRule = BiMonthlyRule.NONE,
+            disbursementDate = LedgerDate(2026, 3, 10),
+            nativeInterestType = InterestType.FLAT_MONTHLY,
+            nativeInterestRateBps = 300,
+        )
+
+        assertEquals(90_000L, schedule.nativeInterestCents)       // ₱900.00 native
+        assertEquals(150_000L, schedule.myInterestCents)          // ₱1,500.00 my income
+        assertEquals(1_090_000L, schedule.sourcePaybackCents)     // ₱10,900.00 due to source
+        assertEquals(240_000L, schedule.totalInterestCents)       // ₱2,400.00 combined interest
+        assertEquals(1_240_000L, schedule.totalPayableCents)      // ₱12,400.00 borrower total
+        assertEquals(schedule.totalPayableCents, schedule.installments.sumOf { it.expectedAmountCents })
+    }
+
+    @Test
+    fun ledgerDateUtcMillisRoundTripsPastAndFutureDatesExactly() {
+        val dates = listOf(
+            LedgerDate(2020, 1, 1),
+            LedgerDate(2024, 2, 29),
+            LedgerDate(2026, 3, 15),
+            LedgerDate(2028, 12, 31),
+        )
+        dates.forEach { date ->
+            val millis = date.toUtcMillis()
+            val roundTripped = LedgerDate.fromUtcMillis(millis)
+            assertEquals("Round-trip failed for $date", date, roundTripped)
+        }
+    }
+
+    @Test
+    fun biMonthlyNativeInterestAppliesTwicePerMonthAlongsideMyInterest() {
+        // ₱10,000 principal, 2% bi-monthly native (6 periods in 3 months = ₱1,200), 5% monthly my interest (= ₱1,500)
+        val schedule = ScheduleGenerator.generate(
+            principalCents = 1_000_000L,
+            interestType = InterestType.FLAT_MONTHLY,
+            interestRateBps = 500,
+            durationMonths = 3,
+            frequency = RepaymentFrequency.BI_MONTHLY,
+            biMonthlyRule = BiMonthlyRule.FIXED_15_END,
+            disbursementDate = LedgerDate(2026, 3, 10),
+            nativeInterestType = InterestType.FLAT_BI_MONTHLY,
+            nativeInterestRateBps = 200,
+        )
+
+        assertEquals(120_000L, schedule.nativeInterestCents)
+        assertEquals(150_000L, schedule.myInterestCents)
+        assertEquals(1_120_000L, schedule.sourcePaybackCents)
+        assertEquals(270_000L, schedule.totalInterestCents)
+        assertEquals(1_270_000L, schedule.totalPayableCents)
+        assertEquals(schedule.totalPayableCents, schedule.installments.sumOf { it.expectedAmountCents })
+    }
+
+    @Test
+    fun receiptFormattingIncludesAllCriticalPaymentAndSourceFields() {
+        val number = PaymentReceipt.generateReceiptNumber(LedgerDate(2026, 3, 1), "abcd1234")
+        assertEquals("SLG-20260301-ABCD", number)
+
+        val receipt = PaymentReceipt(
+            id = "rcpt_test",
+            receiptNumber = number,
+            loanId = "loan_1",
+            borrowerName = "Ana Reyes",
+            borrowerPhone = "09170001111",
+            fundingSource = FundingSource.SHOPEE_SLOAN.name,
+            fundingSourceLabel = "Shopee SLoan",
+            paymentMode = "Month Full",
+            amountPaidCents = 413_333L,
+            coveredInstallmentsSummary = "#01 · Paid in full (₱4,133.33)",
+            principalCents = 1_000_000L,
+            sourcePaybackCents = 1_090_000L,
+            myInterestCents = 150_000L,
+            totalDueWithFeesCents = 1_240_000L,
+            totalPaidAfterCents = 413_333L,
+            remainingBalanceAfterCents = 826_667L,
+            paidInstallmentsAfter = 1,
+            totalInstallments = 3,
+            lateFeeSnapshotCents = 0L,
+            note = "GCash ref 778899",
+            proofImagePath = "/files/payment_proofs/proof_1.jpg",
+            createdAtMillis = 1_772_352_000_000L,
+        )
+
+        val formatted = ReceiptExportEngine.formatReceiptText(receipt)
+        assertTrue(formatted.contains(number))
+        assertTrue(formatted.contains("Ana Reyes"))
+        assertTrue(formatted.contains("Shopee SLoan"))
+        assertTrue(formatted.contains("₱4,133.33"))
+        assertTrue(formatted.contains("₱8,266.67"))
+        assertTrue(formatted.contains("₱10,900.00"))
+        assertTrue(formatted.contains("GCash ref 778899"))
+        assertTrue(formatted.contains("Proof of Payment"))
+    }
+
+    @Test
+    fun smartAlertComputesProportionalMoneySourcePaybackShare() {
+        // Principal ₱10,000 + Native ₱900 = Source Payback ₱10,900; My Income ₱1,500; Total ₱12,400
+        val loan = Loan(
+            id = "loan_src",
+            borrowerId = "brw_1",
+            borrowerName = "Carlos Lim",
+            principalCents = 1_000_000L,
+            nativeInterestCents = 90_000L,
+            myInterestCents = 150_000L,
+            totalInterestCents = 240_000L,
+            totalPayableCents = 1_240_000L,
+            remainingBalanceCents = 1_240_000L,
+            disbursementDateIso = "2026-02-01",
+            fundingSource = FundingSource.SHOPEE_SPAYLATER.name,
+            status = LoanStatus.ACTIVE.name,
+        )
+        val inst = Installment(
+            id = "loan_src_01",
+            loanId = "loan_src",
+            sequenceNumber = 1,
+            dueDateIso = "2026-03-01",
+            expectedAmountCents = 620_000L, // exactly half of total
+            status = InstallmentStatus.PENDING.name,
+        )
+
+        val share = PaymentAlertScheduler.computeInstallmentSourcePaybackShare(loan, inst)
+        assertEquals(545_000L, share) // exactly half of ₱10,900.00 = ₱5,450.00
+
+        val alerts = PaymentAlertScheduler.buildAlertItems(
+            loans = listOf(loan),
+            openInstallments = listOf(inst),
+            today = LedgerDate(2026, 2, 26),
+        )
+        assertEquals(1, alerts.size)
+        assertEquals("Shopee SPayLater", alerts[0].fundingSourceLabel)
+        assertEquals(545_000L, alerts[0].sourcePaybackShareCents)
+        assertEquals(3L, alerts[0].daysUntilDue)
+    }
+}

@@ -1,0 +1,246 @@
+package com.example
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.AuditActionType
+import com.example.data.AuditLog
+import com.example.data.Borrower
+import com.example.data.FundingSource
+import com.example.data.Installment
+import com.example.data.LedgerBackupCodec
+import com.example.data.Loan
+import com.example.data.LoanStatus
+import com.example.data.PaymentReceipt
+import com.example.data.ReceiptExportEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ExampleRobolectricTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun `app name is Sledger`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appName = context.getString(R.string.app_name)
+        assertEquals("Sledger", appName)
+    }
+
+    @Test
+    fun `opens straight to dashboard with source breakdown and zero sign-in`() {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("dashboard_total_collectible")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // Zero sign-in or startup lock gate
+        assertEquals(
+            "Sign-in prompt should never appear",
+            0,
+            composeRule.onAllNodesWithText("Sign in", substring = true, ignoreCase = true)
+                .fetchSemanticsNodes().size,
+        )
+        assertEquals(
+            "Launch lock screen should never appear",
+            0,
+            composeRule.onAllNodesWithTag("lock_screen_title").fetchSemanticsNodes().size,
+        )
+
+        composeRule.onNodeWithTag("dashboard_total_collectible").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard_source_payback").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard_my_income").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard_source_breakdown").assertIsDisplayed()
+        assertTrue(
+            "Expected Shopee SPayLater row on front page without Principal prefix",
+            composeRule.onAllNodesWithText("Shopee SPayLater").fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertTrue(
+            "Expected BillEase row on front page without Principal prefix",
+            composeRule.onAllNodesWithText("BillEase").fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertEquals(
+            "Principal prefix should be removed from money source rows",
+            0,
+            composeRule.onAllNodesWithText("Principal - ", substring = true).fetchSemanticsNodes().size,
+        )
+        composeRule.onNodeWithTag("fab_issue_loan").assertIsDisplayed()
+
+        // Navigate across tabs smoothly
+        composeRule.onNodeWithTag("nav_tab_vault").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("SMART NOTIFICATIONS").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("toggle_alert_due").assertIsDisplayed()
+        composeRule.onNodeWithTag("toggle_alert_overdue").assertIsDisplayed()
+        composeRule.onNodeWithTag("toggle_alert_source").assertExists()
+
+        composeRule.onNodeWithTag("nav_tab_borrowers").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("add_borrower_button").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("add_borrower_button").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_tab_ledger").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("dashboard_total_collectible").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("dashboard_total_collectible").assertIsDisplayed()
+    }
+
+    @Test
+    fun `json backup codec round trips funding sources and rejects invalid files`() {
+        val borrowers = listOf(Borrower("brw_1", "Juan Dela Cruz", "09171234567", "VIP"))
+        val loans = listOf(
+            Loan(
+                id = "loan_1",
+                borrowerId = "brw_1",
+                borrowerName = "Juan Dela Cruz",
+                principalCents = 1_000_000L,
+                interestRateBps = 500,
+                nativeInterestType = "FLAT_MONTHLY",
+                nativeInterestRateBps = 300,
+                nativeInterestCents = 30_000L,
+                myInterestCents = 50_000L,
+                disbursementDateIso = "2026-01-15",
+                totalInterestCents = 80_000L,
+                totalPayableCents = 1_080_000L,
+                remainingBalanceCents = 1_080_000L,
+                installmentCount = 1,
+                status = LoanStatus.ACTIVE.name,
+                fundingSource = FundingSource.SHOPEE_SPAYLATER.name,
+            ),
+            Loan(
+                id = "loan_2",
+                borrowerId = "brw_1",
+                borrowerName = "Juan Dela Cruz",
+                principalCents = 500_000L,
+                disbursementDateIso = "2026-01-20",
+                totalInterestCents = 25_000L,
+                myInterestCents = 25_000L,
+                totalPayableCents = 525_000L,
+                remainingBalanceCents = 525_000L,
+                installmentCount = 1,
+                status = LoanStatus.ACTIVE.name,
+                fundingSource = FundingSource.OTHERS.name,
+                fundingSourceCustom = "BPI Credit Card 2026 EXTRA",
+            ),
+        )
+        val installments = listOf(
+            Installment("loan_1_01", "loan_1", 1, "2026-02-15", 1_080_000L)
+        )
+        val logs = listOf(
+            AuditLog("log_1", "loan_1", "Juan Dela Cruz", null, AuditActionType.LOAN_CREATED.name, 1_080_000L, "Issued"),
+            AuditLog("log_2", null, "Juan Dela Cruz", null, AuditActionType.LOAN_DELETED.name, 0L, "Deleted"),
+        )
+
+        val receipts = listOf(
+            PaymentReceipt(
+                id = "rcpt_1",
+                receiptNumber = "SLG-20260215-ABCD",
+                loanId = "loan_1",
+                borrowerName = "Juan Dela Cruz",
+                borrowerPhone = "09171234567",
+                fundingSource = FundingSource.SHOPEE_SPAYLATER.name,
+                fundingSourceLabel = "Shopee SPayLater",
+                paymentMode = "Month Full",
+                amountPaidCents = 360_000L,
+                coveredInstallmentsSummary = "#01 · Paid in full (₱3,600.00)",
+                principalCents = 1_000_000L,
+                sourcePaybackCents = 1_030_000L,
+                myInterestCents = 50_000L,
+                totalDueWithFeesCents = 1_080_000L,
+                totalPaidAfterCents = 360_000L,
+                remainingBalanceAfterCents = 720_000L,
+                paidInstallmentsAfter = 1,
+                totalInstallments = 3,
+                lateFeeSnapshotCents = 0L,
+                note = "GCash Ref #998877",
+                proofImagePath = "/tmp/proof_sample.jpg",
+                createdAtMillis = 123456L,
+            ),
+        )
+
+        val json = LedgerBackupCodec.encode(
+            borrowers = borrowers,
+            loans = loans,
+            installments = installments,
+            auditLogs = logs,
+            receipts = receipts,
+            exportedAtMillis = 123456L,
+        )
+        val decoded = LedgerBackupCodec.decode(json).getOrThrow()
+
+        assertEquals(4, decoded.schemaVersion)
+        assertEquals(1, decoded.borrowers.size)
+        assertEquals("Juan Dela Cruz", decoded.borrowers.first().fullName)
+        assertEquals(2, decoded.loans.size)
+        assertEquals(FundingSource.SHOPEE_SPAYLATER, decoded.loans[0].parsedFundingSource)
+        assertEquals("Shopee SPayLater", decoded.loans[0].fundingSourceLabel)
+        assertEquals(300, decoded.loans[0].nativeInterestRateBps)
+        assertEquals(30_000L, decoded.loans[0].nativeInterestCents)
+        assertEquals(50_000L, decoded.loans[0].effectiveMyInterestCents)
+        assertEquals(1_030_000L, decoded.loans[0].sourcePaybackCents)
+        assertEquals(FundingSource.OTHERS, decoded.loans[1].parsedFundingSource)
+        assertEquals(FundingSource.MAX_CUSTOM_LABEL_LENGTH, decoded.loans[1].fundingSourceCustom?.length)
+        assertEquals("BPI Credit Card 2026", decoded.loans[1].fundingSourceLabel)
+        assertEquals(1, decoded.installments.size)
+        assertEquals(2, decoded.auditLogs.size)
+        assertEquals(AuditActionType.LOAN_DELETED, decoded.auditLogs[1].parsedActionType)
+        assertEquals(1, decoded.receipts.size)
+        assertEquals("SLG-20260215-ABCD", decoded.receipts[0].receiptNumber)
+        assertEquals(360_000L, decoded.receipts[0].amountPaidCents)
+        assertEquals("GCash Ref #998877", decoded.receipts[0].note)
+        assertEquals("/tmp/proof_sample.jpg", decoded.receipts[0].proofImagePath)
+
+        assertTrue(LedgerBackupCodec.decode("""{"format":"wrong"}""").isFailure)
+    }
+
+    @Test
+    fun `receipt export engine renders high-res bitmap safely`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val receipt = PaymentReceipt(
+            id = "rcpt_render",
+            receiptNumber = "SLG-20260301-1234",
+            loanId = "loan_render",
+            borrowerName = "Maria Santos",
+            borrowerPhone = "09189998888",
+            fundingSource = FundingSource.BILLEASE.name,
+            fundingSourceLabel = "BillEase",
+            paymentMode = "Custom Payment",
+            amountPaidCents = 500_000L,
+            coveredInstallmentsSummary = "#01 · Paid in full, #02 · Partial",
+            principalCents = 1_000_000L,
+            sourcePaybackCents = 1_090_000L,
+            myInterestCents = 150_000L,
+            totalDueWithFeesCents = 1_240_000L,
+            totalPaidAfterCents = 500_000L,
+            remainingBalanceAfterCents = 740_000L,
+            paidInstallmentsAfter = 1,
+            totalInstallments = 3,
+            lateFeeSnapshotCents = 0L,
+            note = "Paid via Maya transfer",
+            proofImagePath = "",
+            createdAtMillis = 1_772_352_000_000L,
+        )
+
+        val bitmap = ReceiptExportEngine.renderReceiptBitmap(context, receipt)
+        assertEquals(1080, bitmap.width)
+        assertTrue(bitmap.height >= 1260)
+        bitmap.recycle()
+    }
+}

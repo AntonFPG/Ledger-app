@@ -1,0 +1,6 @@
+{
+  "name": "Sledger",
+  "description": "Minimalist dark-mode smart personal loan ledger with PHP schedules, 7-day payment alerts, one-tap JSON backup/restore, and passcode-sealed final verdicts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
