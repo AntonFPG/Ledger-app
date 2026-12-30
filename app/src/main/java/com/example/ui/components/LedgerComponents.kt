@@ -16,6 +16,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -31,9 +32,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ripple
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -260,18 +262,35 @@ fun SledgerTonalIconButton(
     tint: Color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
     containerColor: Color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
 ) {
+    val ledgerColors = LocalLedgerColors.current
+    val interactionSource = remember { MutableInteractionSource() }
     val animatedBg by animateColorAsState(containerColor, tween(180), label = "tonalBtnBg")
     val animatedTint by animateColorAsState(tint, tween(180), label = "tonalBtnTint")
-    IconButton(
-        onClick = onClick,
-        modifier = modifier,
+    val targetBorder = if (active) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+    } else {
+        ledgerColors.hairline
+    }
+    val animatedBorder by animateColorAsState(targetBorder, tween(180), label = "tonalBtnBorder")
+
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(13.dp))
                 .background(animatedBg)
-                .border(1.dp, LocalLedgerColors.current.hairline, RoundedCornerShape(13.dp)),
+                .border(1.dp, animatedBorder, RoundedCornerShape(13.dp))
+                .indication(interactionSource, ripple()),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

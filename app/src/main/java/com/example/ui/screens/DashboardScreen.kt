@@ -150,8 +150,9 @@ fun DashboardScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 660.dp),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 152.dp),
+                .widthIn(max = 660.dp)
+                .testTag("dashboard_lazy_list"),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Unified Screen Header
@@ -170,6 +171,15 @@ fun DashboardScreen(
                             },
                             modifier = Modifier.testTag("dashboard_toggle_search"),
                         )
+                        if (data.loans.isNotEmpty()) {
+                            SledgerTonalIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.action_new_loan),
+                                active = true,
+                                onClick = onCreateLoan,
+                                modifier = Modifier.testTag("dashboard_add_loan_button"),
+                            )
+                        }
                     },
                 )
             }

@@ -2,11 +2,13 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AuditActionType
 import com.example.data.AuditLog
@@ -78,7 +80,14 @@ class ExampleRobolectricTest {
             0,
             composeRule.onAllNodesWithText("Principal - ", substring = true).fetchSemanticsNodes().size,
         )
-        composeRule.onNodeWithTag("fab_issue_loan").assertIsDisplayed()
+        assertEquals(
+            "Floating plus button above navigation should be removed",
+            0,
+            composeRule.onAllNodesWithTag("fab_issue_loan").fetchSemanticsNodes().size,
+        )
+        composeRule.onNodeWithTag("dashboard_lazy_list")
+            .performScrollToNode(hasTestTag("empty_state_issue_loan_button"))
+        composeRule.onNodeWithTag("empty_state_issue_loan_button").assertIsDisplayed()
 
         // Navigate across tabs smoothly
         composeRule.onNodeWithTag("nav_tab_vault").performClick()
@@ -94,11 +103,23 @@ class ExampleRobolectricTest {
             composeRule.onAllNodesWithTag("add_borrower_button").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("add_borrower_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("add_borrower_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("dialog_borrower_name").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("dialog_borrower_name").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_borrower_phone").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_borrower_notes").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_borrower_save_button").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Cancel")[0].performClick()
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("nav_tab_ledger").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("dashboard_total_collectible").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("dashboard_lazy_list").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("dashboard_lazy_list")
+            .performScrollToNode(hasTestTag("dashboard_total_collectible"))
         composeRule.onNodeWithTag("dashboard_total_collectible").assertIsDisplayed()
     }
 
