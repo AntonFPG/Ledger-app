@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/sledger_minimal_icon_1798640885888"
+        android:drawable="@drawable/ic_sledger_mobile_note_fg"
         android:gravity="center" />
 </layer-list>
