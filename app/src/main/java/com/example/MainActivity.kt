@@ -63,6 +63,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -478,19 +480,45 @@ private fun FloatingNavigationDock(
 ) {
     val ledgerColors = LocalLedgerColors.current
 
+    val dockShape = RoundedCornerShape(28.dp)
+    val dockBorder = remember(ledgerColors) {
+        BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to ledgerColors.rimHighlight,
+                    0.45f to ledgerColors.hairline,
+                    1.0f to ledgerColors.rimShadow,
+                ),
+            ),
+        )
+    }
+    val dockSheen = remember(ledgerColors) {
+        Brush.verticalGradient(
+            listOf(ledgerColors.surfaceTopSheen, Color.Transparent, ledgerColors.surfaceBottomShade),
+        )
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 460.dp),
-        shape = RoundedCornerShape(28.dp),
+            .widthIn(max = 460.dp)
+            .shadow(
+                elevation = 14.dp,
+                shape = dockShape,
+                ambientColor = ledgerColors.cardShadow,
+                spotColor = ledgerColors.cardShadow,
+            ),
+        shape = dockShape,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, ledgerColors.hairline),
-        shadowElevation = 10.dp,
+        border = dockBorder,
+        shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(dockSheen)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,

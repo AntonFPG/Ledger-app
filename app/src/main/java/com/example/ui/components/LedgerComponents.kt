@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -65,7 +66,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -163,16 +166,44 @@ fun SledgerCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val ledgerColors = LocalLedgerColors.current
+    val bevelBorder = remember(borderColor, ledgerColors) {
+        BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to if (borderColor == ledgerColors.hairline) ledgerColors.rimHighlight else borderColor.copy(alpha = 0.72f),
+                    0.35f to borderColor,
+                    1.0f to if (borderColor == ledgerColors.hairline) ledgerColors.rimShadow else borderColor.copy(alpha = 0.35f),
+                ),
+            ),
+        )
+    }
+    val matteSheen = remember(ledgerColors) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to ledgerColors.surfaceTopSheen,
+                0.42f to Color.Transparent,
+                1.0f to ledgerColors.surfaceBottomShade,
+            ),
+        )
+    }
+
     if (onClick != null) {
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
         val pressScale by animateFloatAsState(
-            targetValue = if (isPressed) 0.978f else 1f,
+            targetValue = if (isPressed) 0.980f else 1f,
             animationSpec = spring(
                 dampingRatio = 0.65f,
                 stiffness = Spring.StiffnessMedium,
             ),
             label = "sledgerCardPressScale",
+        )
+        val pressElevation by animateDpAsState(
+            targetValue = if (isPressed) 1.dp else 5.dp,
+            animationSpec = tween(durationMillis = 120),
+            label = "sledgerCardElevation",
         )
         Surface(
             onClick = onClick,
@@ -182,29 +213,46 @@ fun SledgerCard(
                 .graphicsLayer {
                     scaleX = pressScale
                     scaleY = pressScale
-                },
+                }
+                .shadow(
+                    elevation = pressElevation,
+                    shape = shape,
+                    ambientColor = ledgerColors.cardShadow,
+                    spotColor = ledgerColors.cardShadow,
+                ),
             shape = shape,
             color = containerColor,
-            border = BorderStroke(1.dp, borderColor),
+            border = bevelBorder,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
             Column(
-                modifier = Modifier.padding(contentPadding),
+                modifier = Modifier
+                    .background(matteSheen)
+                    .padding(contentPadding),
                 content = content,
             )
         }
     } else {
         Surface(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 4.dp,
+                    shape = shape,
+                    ambientColor = ledgerColors.cardShadow,
+                    spotColor = ledgerColors.cardShadow,
+                ),
             shape = shape,
             color = containerColor,
-            border = BorderStroke(1.dp, borderColor),
+            border = bevelBorder,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
             Column(
-                modifier = Modifier.padding(contentPadding),
+                modifier = Modifier
+                    .background(matteSheen)
+                    .padding(contentPadding),
                 content = content,
             )
         }
@@ -264,14 +312,36 @@ fun SledgerTonalIconButton(
 ) {
     val ledgerColors = LocalLedgerColors.current
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
     val animatedBg by animateColorAsState(containerColor, tween(180), label = "tonalBtnBg")
     val animatedTint by animateColorAsState(tint, tween(180), label = "tonalBtnTint")
     val targetBorder = if (active) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.44f)
     } else {
         ledgerColors.hairline
     }
     val animatedBorder by animateColorAsState(targetBorder, tween(180), label = "tonalBtnBorder")
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        label = "tonalBtnScale",
+    )
+    val pressElevation by animateDpAsState(
+        targetValue = if (isPressed) 0.5.dp else 3.dp,
+        animationSpec = tween(durationMillis = 100),
+        label = "tonalBtnElevation",
+    )
+    val buttonShape = RoundedCornerShape(13.dp)
+    val bevelBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.60f) else ledgerColors.rimHighlight,
+            0.45f to animatedBorder,
+            1.0f to ledgerColors.rimShadow,
+        ),
+    )
+    val topSheen = Brush.verticalGradient(
+        listOf(ledgerColors.surfaceTopSheen, Color.Transparent, ledgerColors.surfaceBottomShade),
+    )
 
     Box(
         modifier = modifier
@@ -287,9 +357,20 @@ fun SledgerTonalIconButton(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .shadow(
+                    elevation = pressElevation,
+                    shape = buttonShape,
+                    ambientColor = ledgerColors.cardShadow,
+                    spotColor = ledgerColors.cardShadow,
+                )
+                .clip(buttonShape)
                 .background(animatedBg)
-                .border(1.dp, animatedBorder, RoundedCornerShape(13.dp))
+                .background(topSheen)
+                .border(1.dp, bevelBrush, buttonShape)
                 .indication(interactionSource, ripple()),
             contentAlignment = Alignment.Center,
         ) {
@@ -383,6 +464,20 @@ fun SledgerFilterPill(
         label = "pillScale_$label",
     )
 
+    val ledgerColors = LocalLedgerColors.current
+    val pillElevation by animateDpAsState(
+        targetValue = if (isPressed) 0.dp else if (selected) 3.dp else 2.dp,
+        animationSpec = tween(100),
+        label = "pillElevation_$label",
+    )
+    val pillBorderBrush = Brush.verticalGradient(
+        listOf(
+            if (selected) accentColor.copy(alpha = 0.65f) else ledgerColors.rimHighlight,
+            borderColor,
+            ledgerColors.rimShadow,
+        ),
+    )
+
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -399,9 +494,17 @@ fun SledgerFilterPill(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
+            modifier = Modifier.shadow(
+                elevation = pillElevation,
+                shape = CircleShape,
+                ambientColor = ledgerColors.cardShadow,
+                spotColor = ledgerColors.cardShadow,
+            ),
             shape = CircleShape,
             color = bgColor,
-            border = BorderStroke(1.dp, borderColor),
+            border = BorderStroke(1.dp, pillBorderBrush),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             Text(
                 text = label,

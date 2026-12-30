@@ -53,6 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -422,13 +424,31 @@ private fun BorrowerEditorDialog(
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, ledgerColors.hairline),
+            border = BorderStroke(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to ledgerColors.rimHighlight,
+                        0.38f to ledgerColors.hairline,
+                        1.0f to ledgerColors.rimShadow,
+                    ),
+                ),
+            ),
             tonalElevation = 0.dp,
-            shadowElevation = 12.dp,
+            shadowElevation = 14.dp,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to ledgerColors.surfaceTopSheen,
+                                0.40f to Color.Transparent,
+                                1.0f to ledgerColors.surfaceBottomShade,
+                            ),
+                        ),
+                    )
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
