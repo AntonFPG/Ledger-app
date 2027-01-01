@@ -6,6 +6,9 @@
     <cache-path
         name="shared_receipts"
         path="shared_receipts/" />
+    <cache-path
+        name="app_updates"
+        path="app_updates/" />
     <files-path
         name="payment_proofs"
         path="payment_proofs/" />

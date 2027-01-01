@@ -19,6 +19,7 @@ import com.example.domain.LedgerDate
 import com.example.domain.RepaymentFrequency
 import com.example.domain.ScheduleGenerator
 import com.example.notifications.PaymentAlertScheduler
+import com.example.update.AppUpdateManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -521,5 +522,25 @@ class ScheduleAndCurrencyUnitTest {
         assertEquals(33_760L, perMonth.nativeInterestCents)  // ₱337.60/mo
         assertEquals(56_240L, perMonth.myInterestCents)      // ₱562.40/mo
         assertEquals(90_000L, perMonth.nativeInterestCents + perMonth.myInterestCents) // ₱900.00/mo overall
+    }
+
+    @Test
+    fun appUpdateCompareVersionsHandlesSemanticPrefixesAndMultiDigits() {
+        assertTrue(AppUpdateManager.compareVersions("1.0.9", "1.0.8") > 0)
+        assertTrue(AppUpdateManager.compareVersions("v1.10.0", "1.2.0") > 0)
+        assertTrue(AppUpdateManager.compareVersions("V2.0", "1.9.9") > 0)
+        assertEquals(0, AppUpdateManager.compareVersions("v1.0.8", "1.0.8"))
+        assertEquals(0, AppUpdateManager.compareVersions("1.2", "1.2.0"))
+        assertTrue(AppUpdateManager.compareVersions("1.0.7", "1.0.8") < 0)
+    }
+
+    @Test
+    fun appUpdateNormalizeRepoInputParsesOwnerRepoAndUrls() {
+        assertEquals("AntonFPG/Sledger", AppUpdateManager.normalizeRepoInput("AntonFPG/Sledger"))
+        assertEquals("AntonFPG/Sledger", AppUpdateManager.normalizeRepoInput(" https://github.com/AntonFPG/Sledger/ "))
+        assertEquals("AntonFPG/My-App_2", AppUpdateManager.normalizeRepoInput("github.com/AntonFPG/My-App_2.git"))
+        assertNull(AppUpdateManager.normalizeRepoInput("invalid"))
+        assertNull(AppUpdateManager.normalizeRepoInput("a/b/c"))
+        assertNull(AppUpdateManager.normalizeRepoInput("https://evil.example/owner/repo"))
     }
 }

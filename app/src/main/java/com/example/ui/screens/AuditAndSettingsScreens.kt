@@ -38,16 +38,23 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,8 +100,13 @@ import com.example.ui.components.SledgerSectionLabel
 import com.example.ui.components.StaggeredReveal
 import com.example.ui.components.StampTone
 import com.example.ui.components.formatTimestampShort
+import com.example.BuildConfig
 import com.example.ui.theme.LocalLedgerColors
 import com.example.ui.theme.MonoFigureSmall
+import com.example.update.AppUpdateManager
+import com.example.update.AppUpdateRelease
+import com.example.update.AppUpdateUiState
+import java.io.File
 
 private enum class AuditFilter(val label: String) {
     ALL("All"),
@@ -287,6 +299,8 @@ fun VaultSettingsScreen(
     urgentAlertCount: Int,
     alertPreferences: SmartAlertPreferences,
     cloudState: CloudSyncState,
+    updateRepo: String,
+    updateState: AppUpdateUiState,
     isDarkTheme: Boolean,
     isBusy: Boolean,
     onUpdateAlertPreferences: (SmartAlertPreferences) -> Unit,
@@ -299,6 +313,10 @@ fun VaultSettingsScreen(
     onPrepareCloudRestore: () -> Unit,
     onConfirmCloudRestore: () -> Unit,
     onDismissCloudRestore: () -> Unit,
+    onSaveUpdateRepo: (String) -> Result<String>,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstallUpdate: (AppUpdateRelease) -> Unit,
+    onInstallReadyApk: (File, AppUpdateRelease) -> Unit,
     onExportBackupUri: (Uri) -> Unit,
     onReadBackupUri: (Uri, (Result<Pair<String, LedgerBackupSnapshot>>) -> Unit) -> Unit,
     onRestoreBackupWithPasscode: (String, String, (Result<RestoreSummary>) -> Unit) -> Unit,
@@ -351,6 +369,7 @@ fun VaultSettingsScreen(
     var verifiedCurrentPasscode by remember { mutableStateOf<String?>(null) }
     var rotateError by remember { mutableStateOf<String?>(null) }
     var showInitPasscodeDialog by remember { mutableStateOf(false) }
+    var showEditRepoDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -707,9 +726,250 @@ fun VaultSettingsScreen(
                 }
             }
 
-            // 4. Verdict Seal PIN Card
-            item(key = "section_security") {
+            // 4. App Updates (GitHub Releases) Card
+            item(key = "section_app_updates") {
                 StaggeredReveal(index = 3) {
+                    val (stampLabel, stampTone) = when (updateState) {
+                        is AppUpdateUiState.UpdateAvailable -> "v${updateState.release.versionName}" to StampTone.ACTIVE
+                        is AppUpdateUiState.Downloading -> "${(updateState.progress * 100).toInt()}%" to StampTone.ACTIVE
+                        is AppUpdateUiState.ReadyToInstall -> "Ready" to StampTone.SEALED
+                        is AppUpdateUiState.UpToDate -> "Latest" to StampTone.SEALED
+                        is AppUpdateUiState.Checking -> "Checking" to StampTone.ACTIVE
+                        is AppUpdateUiState.Error -> "Retry" to StampTone.OVERDUE
+                        AppUpdateUiState.Idle -> "v${BuildConfig.VERSION_NAME}" to StampTone.NEUTRAL
+                    }
+                    SledgerCard(shape = RoundedCornerShape(20.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SledgerSectionLabel(
+                                text = "APP UPDATES",
+                                icon = Icons.Rounded.SystemUpdate,
+                                iconTint = when (updateState) {
+                                    is AppUpdateUiState.UpToDate,
+                                    is AppUpdateUiState.ReadyToInstall -> ledgerColors.sealedInk
+                                    is AppUpdateUiState.Error -> ledgerColors.overdueInk
+                                    else -> MaterialTheme.colorScheme.primary
+                                },
+                                trailing = {
+                                    LedgerStatusStamp(
+                                        label = stampLabel,
+                                        tone = stampTone,
+                                        modifier = Modifier.testTag("app_update_status_stamp"),
+                                    )
+                                },
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, ledgerColors.hairline),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = "GitHub Releases · v${BuildConfig.VERSION_NAME}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = updateRepo,
+                                            style = MonoFigureSmall,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { showEditRepoDialog = true },
+                                        enabled = updateState !is AppUpdateUiState.Downloading &&
+                                            updateState !is AppUpdateUiState.Checking,
+                                        modifier = Modifier.testTag("edit_update_repo_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = "Edit GitHub repository",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            when (val state = updateState) {
+                                AppUpdateUiState.Idle -> Unit
+                                AppUpdateUiState.Checking -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(16.dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = "Checking latest GitHub release...",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                is AppUpdateUiState.UpToDate -> {
+                                    Text(
+                                        text = "You're running the latest version (v${state.currentVersion}).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ledgerColors.sealedInk,
+                                    )
+                                }
+                                is AppUpdateUiState.UpdateAvailable -> {
+                                    val sizeLabel = AppUpdateManager.formatFileSize(state.release.apkSizeBytes)
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = buildString {
+                                                append("Version v${state.release.versionName} available")
+                                                if (sizeLabel.isNotBlank()) append(" · $sizeLabel")
+                                            },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = ledgerColors.activeInk,
+                                        )
+                                        if (state.release.releaseNotes.isNotBlank()) {
+                                            Text(
+                                                text = state.release.releaseNotes,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                                is AppUpdateUiState.Downloading -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = "Downloading v${state.release.versionName}... ${(state.progress * 100).toInt()}%",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                        LinearProgressIndicator(
+                                            progress = { state.progress.coerceIn(0f, 1f) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(4.dp)),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        )
+                                    }
+                                }
+                                is AppUpdateUiState.ReadyToInstall -> {
+                                    Text(
+                                        text = "v${state.release.versionName} downloaded. Tap below if the installer didn't open.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ledgerColors.sealedInk,
+                                    )
+                                }
+                                is AppUpdateUiState.Error -> {
+                                    Text(
+                                        text = state.message,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ledgerColors.overdueInk,
+                                    )
+                                }
+                            }
+
+                            when (val state = updateState) {
+                                is AppUpdateUiState.UpdateAvailable -> {
+                                    Button(
+                                        onClick = { onDownloadAndInstallUpdate(state.release) },
+                                        enabled = !isBusy,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("download_install_update_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Download & Install v${state.release.versionName}")
+                                    }
+                                }
+                                is AppUpdateUiState.ReadyToInstall -> {
+                                    Button(
+                                        onClick = { onInstallReadyApk(state.apkFile, state.release) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("install_ready_update_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SystemUpdate,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Install v${state.release.versionName}")
+                                    }
+                                }
+                                else -> {
+                                    val isWorking = state is AppUpdateUiState.Checking || state is AppUpdateUiState.Downloading
+                                    OutlinedButton(
+                                        onClick = onCheckForUpdates,
+                                        enabled = !isWorking,
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, ledgerColors.hairline),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("check_for_updates_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SystemUpdate,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            when (state) {
+                                                is AppUpdateUiState.Checking -> "Checking..."
+                                                is AppUpdateUiState.Downloading -> "Downloading..."
+                                                else -> "Check for Updates"
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "Downloaded APKs are deleted automatically after updating.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 5. Verdict Seal PIN Card
+            item(key = "section_security") {
+                StaggeredReveal(index = 4) {
                 SledgerCard(shape = RoundedCornerShape(20.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SledgerSectionLabel(
@@ -736,9 +996,9 @@ fun VaultSettingsScreen(
                 }
             }
 
-            // 5. Appearance & Local Spec Card
+            // 6. Appearance & Local Spec Card
             item(key = "section_appearance") {
-                StaggeredReveal(index = 4) {
+                StaggeredReveal(index = 5) {
                 SledgerCard(shape = RoundedCornerShape(20.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -785,6 +1045,60 @@ fun VaultSettingsScreen(
                 }
             }
         }
+    }
+
+    // Edit GitHub Repository Dialog
+    if (showEditRepoDialog) {
+        var repoDraft by remember(updateRepo) { mutableStateOf(updateRepo) }
+        var repoError by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showEditRepoDialog = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("GitHub Repository", style = MaterialTheme.typography.headlineSmall) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Enter your public GitHub repo in owner/repo format (or paste its URL).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = repoDraft,
+                        onValueChange = {
+                            repoDraft = it
+                            repoError = null
+                        },
+                        singleLine = true,
+                        label = { Text("owner/repo") },
+                        placeholder = { Text(AppUpdateManager.DEFAULT_GITHUB_REPO) },
+                        isError = repoError != null,
+                        supportingText = repoError?.let { msg -> { Text(msg) } },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_repo_input"),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSaveUpdateRepo(repoDraft)
+                            .onSuccess { showEditRepoDialog = false }
+                            .onFailure { err -> repoError = err.localizedMessage ?: "Invalid repository format." }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("save_update_repo_button"),
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditRepoDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 
     // Cloud Restore Confirmation Dialog
