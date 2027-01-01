@@ -11,7 +11,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -44,13 +43,21 @@ object CloudAuthManager {
 
     fun currentUser(): FirebaseUser? = runCatching { Firebase.auth.currentUser }.getOrNull()
 
+    private fun resolveWebClientId(context: Context): String {
+        val resId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName,
+        )
+        if (resId == 0) return ""
+        return runCatching { context.getString(resId) }.getOrNull().orEmpty()
+    }
+
     suspend fun attemptAutoSignIn(context: Context): CloudAuthResult? {
         if (currentUser() != null) return null
         val activity = context.findActivity() ?: return null
         val credentialManager = CredentialManager.create(context)
-        val serverClientId = runCatching { context.getString(R.string.default_web_client_id) }
-            .getOrNull()
-            .orEmpty()
+        val serverClientId = resolveWebClientId(context)
         if (serverClientId.isBlank()) return null
 
         return try {
@@ -86,9 +93,7 @@ object CloudAuthManager {
     suspend fun signInWithGoogle(context: Context): CloudAuthResult {
         val activity = context.findActivity()
             ?: return CloudAuthResult.Error("Unable to find an active screen for Google Sign-In.")
-        val serverClientId = runCatching { context.getString(R.string.default_web_client_id) }
-            .getOrNull()
-            .orEmpty()
+        val serverClientId = resolveWebClientId(context)
         if (serverClientId.isBlank()) {
             return CloudAuthResult.Error("Google Sign-In is not configured for this build.")
         }
