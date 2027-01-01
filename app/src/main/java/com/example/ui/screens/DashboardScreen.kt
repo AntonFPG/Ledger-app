@@ -534,14 +534,13 @@ private fun UnifiedPortfolioCard(
 
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f),
+                color = ledgerColors.glassFill,
                 border = BorderStroke(
                     width = 1.dp,
                     brush = Brush.verticalGradient(
                         listOf(
-                            ledgerColors.insetShadowTop,
-                            Color.Transparent,
-                            ledgerColors.insetHighlightBottom,
+                            ledgerColors.glassBorderTop,
+                            ledgerColors.glassBorderBottom,
                         ),
                     ),
                 ),
@@ -733,14 +732,13 @@ private fun PortfolioMetricTile(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        color = ledgerColors.glassFill,
         border = BorderStroke(
             width = 1.dp,
             brush = Brush.verticalGradient(
                 listOf(
-                    ledgerColors.insetShadowTop,
-                    Color.Transparent,
-                    ledgerColors.insetHighlightBottom,
+                    ledgerColors.glassBorderTop,
+                    ledgerColors.glassBorderBottom,
                 ),
             ),
         ),
@@ -750,7 +748,7 @@ private fun PortfolioMetricTile(
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to ledgerColors.insetShadowTop.copy(alpha = 0.16f),
+                            0.0f to ledgerColors.glassHighlightTop.copy(alpha = 0.45f),
                             0.35f to Color.Transparent,
                             1.0f to Color.Transparent,
                         ),

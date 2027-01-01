@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +72,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -221,11 +224,11 @@ fun CreateLoanScreen(
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                 ),
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -668,7 +671,13 @@ fun CreateLoanScreen(
                             Surface(
                                 onClick = { showDatePickerDialog = true },
                                 shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                color = ledgerColors.glassFill,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    brush = Brush.verticalGradient(
+                                        listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
+                                    ),
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 52.dp)
@@ -770,7 +779,13 @@ fun CreateLoanScreen(
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    color = ledgerColors.glassFill,
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        brush = Brush.verticalGradient(
+                                            listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
+                                        ),
+                                    ),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(

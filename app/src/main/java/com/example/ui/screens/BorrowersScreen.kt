@@ -338,7 +338,7 @@ fun BorrowersScreen(
         AlertDialog(
             onDismissRequest = { if (!isBusy) deletingBorrower = null },
             shape = RoundedCornerShape(22.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = ledgerColors.glassFillStrong,
             tonalElevation = 0.dp,
             title = {
                 Text(
@@ -417,39 +417,17 @@ private fun BorrowerEditorDialog(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        Surface(
+        com.example.ui.components.GlassDialogSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 440.dp)
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to ledgerColors.rimHighlight,
-                        0.38f to ledgerColors.hairline,
-                        1.0f to ledgerColors.rimShadow,
-                    ),
-                ),
-            ),
-            tonalElevation = 0.dp,
-            shadowElevation = 14.dp,
+            shadowElevation = 16.dp,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(22.dp),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to ledgerColors.surfaceTopSheen,
-                                0.40f to Color.Transparent,
-                                1.0f to ledgerColors.surfaceBottomShade,
-                            ),
-                        ),
-                    )
-                    .padding(22.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(

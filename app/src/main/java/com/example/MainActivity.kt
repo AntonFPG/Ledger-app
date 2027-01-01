@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -86,6 +87,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.RoomLedgerRepository
+import com.example.ui.components.AmbientGlassBackground
+import com.example.ui.components.GlassSurface
 import com.example.ui.screens.AuditLogScreen
 import com.example.ui.screens.BorrowersScreen
 import com.example.ui.screens.CreateLoanScreen
@@ -212,29 +215,30 @@ private fun SledgerShell(
             }
         }
 
-        Scaffold(
-            contentWindowInsets = WindowInsets.statusBars,
-            snackbarHost = {
-                SnackbarHost(
-                    hostState = snackbarHostState,
+        AmbientGlassBackground {
+            Scaffold(
+                contentWindowInsets = WindowInsets.statusBars,
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .padding(bottom = if (showTopLevelChrome && !isExpanded) 84.dp else 12.dp),
+                    )
+                },
+                containerColor = Color.Transparent,
+            ) { innerPadding ->
+                Box(
                     modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(bottom = if (showTopLevelChrome && !isExpanded) 84.dp else 12.dp),
-                )
-            },
-            containerColor = MaterialTheme.colorScheme.background,
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    if (showTopLevelChrome && isExpanded) {
-                        NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.navigationBarsPadding(),
-                        ) {
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (showTopLevelChrome && isExpanded) {
+                            NavigationRail(
+                                containerColor = LocalLedgerColors.current.glassFillStrong,
+                                modifier = Modifier.navigationBarsPadding(),
+                            ) {
                             Spacer(modifier = Modifier.height(12.dp))
                             TOP_LEVEL_TABS.forEach { tab ->
                                 val selected = currentRoute == tab.route
@@ -468,6 +472,7 @@ private fun SledgerShell(
                 }
             }
         }
+        }
     }
 }
 
@@ -478,48 +483,19 @@ private fun FloatingNavigationDock(
     onSelectTab: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val ledgerColors = LocalLedgerColors.current
-
     val dockShape = RoundedCornerShape(28.dp)
-    val dockBorder = remember(ledgerColors) {
-        BorderStroke(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to ledgerColors.rimHighlight,
-                    0.45f to ledgerColors.hairline,
-                    1.0f to ledgerColors.rimShadow,
-                ),
-            ),
-        )
-    }
-    val dockSheen = remember(ledgerColors) {
-        Brush.verticalGradient(
-            listOf(ledgerColors.surfaceTopSheen, Color.Transparent, ledgerColors.surfaceBottomShade),
-        )
-    }
 
-    Surface(
+    GlassSurface(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 460.dp)
-            .shadow(
-                elevation = 14.dp,
-                shape = dockShape,
-                ambientColor = ledgerColors.cardShadow,
-                spotColor = ledgerColors.cardShadow,
-            ),
+            .widthIn(max = 460.dp),
         shape = dockShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        border = dockBorder,
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
+        shadowElevation = 14.dp,
+        strong = true,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(dockSheen)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

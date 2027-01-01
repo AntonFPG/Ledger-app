@@ -67,8 +67,30 @@ val SourceSoftSageLight = Color(0xFF6E8760)
 val SourceOthersDark = Color(0xFF94A3B8)       // Neutral Slate — Others
 val SourceOthersLight = Color(0xFF64748B)
 
+// Glass Surface & Ambient Mesh Tokens (iPhone-style frosted materials)
+val GlassFillLight = Color(0x9EFFFFFF)         // ~62% translucent white
+val GlassFillStrongLight = Color(0xD9FFFFFF)   // ~85% frosted white (dialogs / reduce transparency)
+val GlassBorderTopLight = Color(0xD9FFFFFF)    // Bright top rim catch
+val GlassBorderBottomLight = Color(0x38FFFFFF) // Soft bottom rim
+val GlassHighlightTopLight = Color(0x70FFFFFF) // Upper 20% specular wash
+val GlassShadowLight = Color(0x1F102052)       // Cool low-opacity ambient shadow
+val GlassBlobPrimaryLight = Color(0x384263EB)  // Soft cobalt ambient blob
+val GlassBlobSecondaryLight = Color(0x3B7DD3FC)// Soft sky ambient blob
+val GlassBlobTertiaryLight = Color(0x2614B8A6) // Subtle teal ambient blob
+
+val GlassFillDark = Color(0x17FFFFFF)          // ~9% smoked translucent glass over dark canvas
+val GlassFillStrongDark = Color(0xE8161B26)    // ~91% smoked frosted glass (dialogs / reduce transparency)
+val GlassBorderTopDark = Color(0x61FFFFFF)     // ~38% cool top rim catch
+val GlassBorderBottomDark = Color(0x14FFFFFF)  // ~8% subtle bottom rim
+val GlassHighlightTopDark = Color(0x21FFFFFF)  // Upper 20% faint cool highlight
+val GlassShadowDark = Color(0x75000000)        // Deep ambient drop shadow
+val GlassBlobPrimaryDark = Color(0x3B4263EB)   // Deep cobalt glow blob
+val GlassBlobSecondaryDark = Color(0x2638BDF8) // Soft sky glow blob
+val GlassBlobTertiaryDark = Color(0x1FFF7A5F)  // Hint of warm coral glow blob
+
 @Immutable
 data class LedgerSemanticColors(
+    val isDark: Boolean,
     val hairline: Color,
     val mutedText: Color,
     val rimHighlight: Color,
@@ -78,6 +100,15 @@ data class LedgerSemanticColors(
     val insetShadowTop: Color,
     val insetHighlightBottom: Color,
     val cardShadow: Color,
+    val glassFill: Color,
+    val glassFillStrong: Color,
+    val glassBorderTop: Color,
+    val glassBorderBottom: Color,
+    val glassHighlightTop: Color,
+    val glassShadow: Color,
+    val glassBlobPrimary: Color,
+    val glassBlobSecondary: Color,
+    val glassBlobTertiary: Color,
     val activeInk: Color,
     val activeBg: Color,
     val overdueInk: Color,
@@ -95,15 +126,25 @@ data class LedgerSemanticColors(
 )
 
 val LightLedgerSemanticColors = LedgerSemanticColors(
+    isDark = false,
     hairline = HairlineLight,
     mutedText = MutedInkLight,
-    rimHighlight = Color(0xEBFFFFFF),
-    rimShadow = Color(0xFFC3CCDC),
-    surfaceTopSheen = Color(0x8CFFFFFF),
+    rimHighlight = GlassBorderTopLight,
+    rimShadow = Color(0x66C3CCDC),
+    surfaceTopSheen = GlassHighlightTopLight,
     surfaceBottomShade = Color(0x0A10141C),
     insetShadowTop = Color(0x1F10141C),
     insetHighlightBottom = Color(0xD9FFFFFF),
-    cardShadow = Color(0x2410141C),
+    cardShadow = GlassShadowLight,
+    glassFill = GlassFillLight,
+    glassFillStrong = GlassFillStrongLight,
+    glassBorderTop = GlassBorderTopLight,
+    glassBorderBottom = GlassBorderBottomLight,
+    glassHighlightTop = GlassHighlightTopLight,
+    glassShadow = GlassShadowLight,
+    glassBlobPrimary = GlassBlobPrimaryLight,
+    glassBlobSecondary = GlassBlobSecondaryLight,
+    glassBlobTertiary = GlassBlobTertiaryLight,
     activeInk = ActiveInkLight,
     activeBg = ActiveBgLight,
     overdueInk = OverdueInkLight,
@@ -121,15 +162,25 @@ val LightLedgerSemanticColors = LedgerSemanticColors(
 )
 
 val DarkLedgerSemanticColors = LedgerSemanticColors(
+    isDark = true,
     hairline = HairlineDark,
     mutedText = MutedInkDark,
-    rimHighlight = Color(0x1FFFFFFF),
-    rimShadow = Color(0x73000000),
-    surfaceTopSheen = Color(0x0BFFFFFF),
+    rimHighlight = GlassBorderTopDark,
+    rimShadow = Color(0x40000000),
+    surfaceTopSheen = GlassHighlightTopDark,
     surfaceBottomShade = Color(0x24000000),
     insetShadowTop = Color(0x54000000),
-    insetHighlightBottom = Color(0x12FFFFFF),
-    cardShadow = Color(0x8A000000),
+    insetHighlightBottom = Color(0x14FFFFFF),
+    cardShadow = GlassShadowDark,
+    glassFill = GlassFillDark,
+    glassFillStrong = GlassFillStrongDark,
+    glassBorderTop = GlassBorderTopDark,
+    glassBorderBottom = GlassBorderBottomDark,
+    glassHighlightTop = GlassHighlightTopDark,
+    glassShadow = GlassShadowDark,
+    glassBlobPrimary = GlassBlobPrimaryDark,
+    glassBlobSecondary = GlassBlobSecondaryDark,
+    glassBlobTertiary = GlassBlobTertiaryDark,
     activeInk = ActiveInkDark,
     activeBg = ActiveBgDark,
     overdueInk = OverdueInkDark,

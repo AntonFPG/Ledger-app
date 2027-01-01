@@ -73,6 +73,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -205,12 +207,12 @@ fun LoanDetailScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                 ),
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -737,6 +739,7 @@ fun LoanDetailScreen(
                             AlertDialog(
                                 onDismissRequest = { if (!isMutating) deleteLoanDialogVisible = false },
                                 shape = RoundedCornerShape(22.dp),
+                                containerColor = ledgerColors.glassFillStrong,
                                 title = {
                                     Text("Delete Loan?", style = MaterialTheme.typography.headlineSmall)
                                 },
@@ -830,7 +833,13 @@ private fun UnifiedLoanSummaryCard(loan: Loan, today: LedgerDate) {
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                color = ledgerColors.glassFill,
+                border = BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
+                    ),
+                ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -1231,6 +1240,7 @@ private fun RecordPaymentDialog(
     AlertDialog(
         onDismissRequest = { if (!isMutating) onDismiss() },
         shape = RoundedCornerShape(22.dp),
+        containerColor = LocalLedgerColors.current.glassFillStrong,
         title = {
             Text(
                 text = "Installment #${installment.sequenceNumber}",
@@ -1403,6 +1413,7 @@ private fun EarlyVerdictProposalDialog(
     AlertDialog(
         onDismissRequest = { if (!isMutating) onDismiss() },
         shape = RoundedCornerShape(22.dp),
+        containerColor = LocalLedgerColors.current.glassFillStrong,
         title = {
             Text(text = verdictType.displayLabel, style = MaterialTheme.typography.headlineSmall)
         },
@@ -1467,6 +1478,7 @@ private fun PostCloseAdjustmentDialog(
     AlertDialog(
         onDismissRequest = { if (!isMutating) onDismiss() },
         shape = RoundedCornerShape(22.dp),
+        containerColor = LocalLedgerColors.current.glassFillStrong,
         title = { Text("Audit Adjustment", style = MaterialTheme.typography.headlineSmall) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

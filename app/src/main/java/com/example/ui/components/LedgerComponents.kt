@@ -167,96 +167,23 @@ fun SledgerCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val ledgerColors = LocalLedgerColors.current
-    val bevelBorder = remember(borderColor, ledgerColors) {
-        BorderStroke(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to if (borderColor == ledgerColors.hairline) ledgerColors.rimHighlight else borderColor.copy(alpha = 0.72f),
-                    0.35f to borderColor,
-                    1.0f to if (borderColor == ledgerColors.hairline) ledgerColors.rimShadow else borderColor.copy(alpha = 0.35f),
-                ),
-            ),
-        )
-    }
-    val matteSheen = remember(ledgerColors) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to ledgerColors.surfaceTopSheen,
-                0.42f to Color.Transparent,
-                1.0f to ledgerColors.surfaceBottomShade,
-            ),
-        )
-    }
+    val isDefaultSurface = containerColor == MaterialTheme.colorScheme.surface
+    val isDefaultBorder = borderColor == ledgerColors.hairline
+    val glassTint = if (isDefaultSurface) null else containerColor
+    val topEdge = if (isDefaultBorder) ledgerColors.glassBorderTop else borderColor.copy(alpha = 0.78f)
+    val bottomEdge = if (isDefaultBorder) ledgerColors.glassBorderBottom else borderColor.copy(alpha = 0.24f)
 
-    if (onClick != null) {
-        val interactionSource = remember { MutableInteractionSource() }
-        val isPressed by interactionSource.collectIsPressedAsState()
-        val pressScale by animateFloatAsState(
-            targetValue = if (isPressed) 0.980f else 1f,
-            animationSpec = spring(
-                dampingRatio = 0.65f,
-                stiffness = Spring.StiffnessMedium,
-            ),
-            label = "sledgerCardPressScale",
-        )
-        val pressElevation by animateDpAsState(
-            targetValue = if (isPressed) 1.dp else 5.dp,
-            animationSpec = tween(durationMillis = 120),
-            label = "sledgerCardElevation",
-        )
-        Surface(
-            onClick = onClick,
-            interactionSource = interactionSource,
-            modifier = modifier
-                .fillMaxWidth()
-                .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                }
-                .shadow(
-                    elevation = pressElevation,
-                    shape = shape,
-                    ambientColor = ledgerColors.cardShadow,
-                    spotColor = ledgerColors.cardShadow,
-                ),
-            shape = shape,
-            color = containerColor,
-            border = bevelBorder,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-        ) {
-            Column(
-                modifier = Modifier
-                    .background(matteSheen)
-                    .padding(contentPadding),
-                content = content,
-            )
-        }
-    } else {
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .shadow(
-                    elevation = 4.dp,
-                    shape = shape,
-                    ambientColor = ledgerColors.cardShadow,
-                    spotColor = ledgerColors.cardShadow,
-                ),
-            shape = shape,
-            color = containerColor,
-            border = bevelBorder,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-        ) {
-            Column(
-                modifier = Modifier
-                    .background(matteSheen)
-                    .padding(contentPadding),
-                content = content,
-            )
-        }
-    }
+    GlassSurface(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onClick,
+        shape = shape,
+        tint = glassTint,
+        borderTopColor = topEdge,
+        borderBottomColor = bottomEdge,
+        shadowElevation = if (onClick != null) 7.dp else 6.dp,
+        contentPadding = contentPadding,
+        content = content,
+    )
 }
 
 @Composable
@@ -308,40 +235,47 @@ fun SledgerTonalIconButton(
     modifier: Modifier = Modifier,
     active: Boolean = false,
     tint: Color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-    containerColor: Color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+    containerColor: Color = if (active) MaterialTheme.colorScheme.primaryContainer else LocalLedgerColors.current.glassFill,
 ) {
     val ledgerColors = LocalLedgerColors.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val animatedBg by animateColorAsState(containerColor, tween(180), label = "tonalBtnBg")
-    val animatedTint by animateColorAsState(tint, tween(180), label = "tonalBtnTint")
-    val targetBorder = if (active) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.44f)
+    val effectiveFill = if (containerColor == MaterialTheme.colorScheme.primaryContainer) {
+        MaterialTheme.colorScheme.primary.copy(alpha = if (ledgerColors.isDark) 0.24f else 0.16f)
     } else {
-        ledgerColors.hairline
+        containerColor
     }
-    val animatedBorder by animateColorAsState(targetBorder, tween(180), label = "tonalBtnBorder")
+    val animatedBg by animateColorAsState(effectiveFill, tween(180), label = "tonalBtnBg")
+    val animatedTint by animateColorAsState(tint, tween(180), label = "tonalBtnTint")
+    val targetBorderTop = if (active) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.70f)
+    } else {
+        ledgerColors.glassBorderTop
+    }
+    val animatedBorderTop by animateColorAsState(targetBorderTop, tween(180), label = "tonalBtnBorderTop")
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed) 0.93f else 1f,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
         label = "tonalBtnScale",
     )
     val pressElevation by animateDpAsState(
-        targetValue = if (isPressed) 0.5.dp else 3.dp,
+        targetValue = if (isPressed) 1.dp else 4.dp,
         animationSpec = tween(durationMillis = 100),
         label = "tonalBtnElevation",
     )
     val buttonShape = RoundedCornerShape(13.dp)
     val bevelBrush = Brush.verticalGradient(
         colorStops = arrayOf(
-            0.0f to if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.60f) else ledgerColors.rimHighlight,
-            0.45f to animatedBorder,
-            1.0f to ledgerColors.rimShadow,
+            0.0f to animatedBorderTop,
+            0.48f to if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f) else ledgerColors.glassBorderBottom,
+            1.0f to ledgerColors.glassBorderBottom,
         ),
     )
-    val topSheen = Brush.verticalGradient(
-        listOf(ledgerColors.surfaceTopSheen, Color.Transparent, ledgerColors.surfaceBottomShade),
-    )
+    val topSheen = remember(ledgerColors) {
+        Brush.verticalGradient(
+            listOf(ledgerColors.glassHighlightTop, Color.Transparent),
+        )
+    }
 
     Box(
         modifier = modifier
@@ -364,8 +298,8 @@ fun SledgerTonalIconButton(
                 .shadow(
                     elevation = pressElevation,
                     shape = buttonShape,
-                    ambientColor = ledgerColors.cardShadow,
-                    spotColor = ledgerColors.cardShadow,
+                    ambientColor = ledgerColors.glassShadow,
+                    spotColor = ledgerColors.glassShadow,
                 )
                 .clip(buttonShape)
                 .background(animatedBg)
@@ -437,15 +371,21 @@ fun SledgerFilterPill(
     modifier: Modifier = Modifier,
     accentColor: Color = MaterialTheme.colorScheme.primary,
 ) {
+    val ledgerColors = LocalLedgerColors.current
     val bgColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
+        targetValue = if (selected) accentColor.copy(alpha = if (ledgerColors.isDark) 0.24f else 0.18f) else ledgerColors.glassFill,
         animationSpec = tween(180),
         label = "pillBg_$label",
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.55f) else LocalLedgerColors.current.hairline,
+    val borderTop by animateColorAsState(
+        targetValue = if (selected) accentColor.copy(alpha = 0.72f) else ledgerColors.glassBorderTop,
         animationSpec = tween(180),
-        label = "pillBorder_$label",
+        label = "pillBorderTop_$label",
+    )
+    val borderBottom by animateColorAsState(
+        targetValue = if (selected) accentColor.copy(alpha = 0.28f) else ledgerColors.glassBorderBottom,
+        animationSpec = tween(180),
+        label = "pillBorderBottom_$label",
     )
     val textColor by animateColorAsState(
         targetValue = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -456,27 +396,20 @@ fun SledgerFilterPill(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
+        targetValue = if (isPressed) 0.95f else 1f,
         animationSpec = spring(
-            dampingRatio = 0.6f,
+            dampingRatio = 0.65f,
             stiffness = Spring.StiffnessMedium,
         ),
         label = "pillScale_$label",
     )
 
-    val ledgerColors = LocalLedgerColors.current
     val pillElevation by animateDpAsState(
-        targetValue = if (isPressed) 0.dp else if (selected) 3.dp else 2.dp,
+        targetValue = if (isPressed) 0.dp else if (selected) 4.dp else 2.dp,
         animationSpec = tween(100),
         label = "pillElevation_$label",
     )
-    val pillBorderBrush = Brush.verticalGradient(
-        listOf(
-            if (selected) accentColor.copy(alpha = 0.65f) else ledgerColors.rimHighlight,
-            borderColor,
-            ledgerColors.rimShadow,
-        ),
-    )
+    val pillBorderBrush = Brush.verticalGradient(listOf(borderTop, borderBottom))
 
     Box(
         modifier = modifier
@@ -497,8 +430,8 @@ fun SledgerFilterPill(
             modifier = Modifier.shadow(
                 elevation = pillElevation,
                 shape = CircleShape,
-                ambientColor = ledgerColors.cardShadow,
-                spotColor = ledgerColors.cardShadow,
+                ambientColor = ledgerColors.glassShadow,
+                spotColor = ledgerColors.glassShadow,
             ),
             shape = CircleShape,
             color = bgColor,
@@ -618,11 +551,11 @@ fun LedgerStatusStamp(
 ) {
     val ledgerColors = LocalLedgerColors.current
     val (targetText, targetBg) = when (tone) {
-        StampTone.OVERDUE -> ledgerColors.overdueInk to ledgerColors.overdueBg
-        StampTone.PENDING -> ledgerColors.pendingInk to ledgerColors.pendingBg
-        StampTone.SEALED -> ledgerColors.sealedInk to ledgerColors.sealedBg
-        StampTone.ACTIVE -> ledgerColors.activeInk to ledgerColors.activeBg
-        StampTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceVariant
+        StampTone.OVERDUE -> ledgerColors.overdueInk to ledgerColors.overdueBg.copy(alpha = if (ledgerColors.isDark) 0.72f else 0.80f)
+        StampTone.PENDING -> ledgerColors.pendingInk to ledgerColors.pendingBg.copy(alpha = if (ledgerColors.isDark) 0.72f else 0.80f)
+        StampTone.SEALED -> ledgerColors.sealedInk to ledgerColors.sealedBg.copy(alpha = if (ledgerColors.isDark) 0.72f else 0.80f)
+        StampTone.ACTIVE -> ledgerColors.activeInk to ledgerColors.activeBg.copy(alpha = if (ledgerColors.isDark) 0.72f else 0.80f)
+        StampTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant to ledgerColors.glassFill
     }
     val textColor by animateColorAsState(targetText, tween(220), label = "stampText")
     val bgColor by animateColorAsState(targetBg, tween(220), label = "stampBg")
@@ -631,6 +564,7 @@ fun LedgerStatusStamp(
         modifier = modifier,
         shape = CircleShape,
         color = bgColor,
+        border = BorderStroke(0.75.dp, textColor.copy(alpha = 0.34f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -956,13 +890,11 @@ fun MasterPasscodeSetupDialog(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        Surface(
+        GlassDialogSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, LocalLedgerColors.current.hairline),
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
@@ -1092,13 +1024,11 @@ fun VerdictSignOffModal(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        Surface(
+        GlassDialogSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, LocalLedgerColors.current.hairline),
         ) {
             Column(
                 modifier = Modifier.padding(22.dp),
@@ -1343,6 +1273,7 @@ fun NumericPasscodeKeypad(
                             }
                         }
                         else -> {
+                            val ledgerColors = LocalLedgerColors.current
                             Surface(
                                 onClick = { handleKeyPress(key) { onDigit(key) } },
                                 enabled = enabled,
@@ -1350,7 +1281,13 @@ fun NumericPasscodeKeypad(
                                     .size(64.dp)
                                     .testTag("keypad_digit_$key"),
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                color = ledgerColors.glassFill,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    brush = Brush.verticalGradient(
+                                        listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
+                                    ),
+                                ),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(

@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -150,7 +151,7 @@ fun ProofOfPaymentPickerSection(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        color = ledgerColors.glassFill,
         border = BorderStroke(1.dp, borderColor),
     ) {
         Column(
@@ -377,14 +378,12 @@ fun PaymentReceiptModal(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        Surface(
+        GlassDialogSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 18.dp)
                 .testTag("payment_receipt_modal"),
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, ledgerColors.hairline),
         ) {
             Column(
                 modifier = Modifier
@@ -490,8 +489,13 @@ fun PaymentReceiptModal(
                     // Essential Loan & Balance Details
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, ledgerColors.hairline),
+                        color = ledgerColors.glassFill,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(
+                                listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
+                            ),
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -549,7 +553,8 @@ fun PaymentReceiptModal(
                     if (receipt.coveredInstallmentsSummary.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            color = ledgerColors.glassFill,
+                            border = BorderStroke(0.75.dp, ledgerColors.glassBorderBottom),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -585,8 +590,8 @@ fun PaymentReceiptModal(
                     if (receipt.note.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = ledgerColors.pendingBg,
-                            border = BorderStroke(1.dp, ledgerColors.pendingInk.copy(alpha = 0.25f)),
+                            color = ledgerColors.pendingBg.copy(alpha = if (ledgerColors.isDark) 0.72f else 0.80f),
+                            border = BorderStroke(1.dp, ledgerColors.pendingInk.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(

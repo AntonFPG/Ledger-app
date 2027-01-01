@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -134,13 +135,11 @@ fun SmartPaymentSheetDialog(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        Surface(
+        GlassDialogSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp),
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, ledgerColors.hairline),
         ) {
             Column(
                 modifier = Modifier
@@ -201,8 +200,13 @@ fun SmartPaymentSheetDialog(
                 // 3-Mode Segmented Selector (Pay Full Loan is LAST)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    border = BorderStroke(1.dp, ledgerColors.hairline),
+                    color = ledgerColors.glassFill,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
+                        ),
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -261,8 +265,8 @@ fun SmartPaymentSheetDialog(
                         SmartPaymentMode.MONTH_FULL -> {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = ledgerColors.activeBg,
-                                border = BorderStroke(1.dp, ledgerColors.activeInk.copy(alpha = 0.3f)),
+                                color = ledgerColors.activeBg.copy(alpha = if (ledgerColors.isDark) 0.72f else 0.80f),
+                                border = BorderStroke(1.dp, ledgerColors.activeInk.copy(alpha = 0.42f)),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
@@ -369,8 +373,8 @@ fun SmartPaymentSheetDialog(
                         SmartPaymentMode.FULL_LOAN -> {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = ledgerColors.sealedBg,
-                                border = BorderStroke(1.dp, ledgerColors.sealedInk.copy(alpha = 0.32f)),
+                                color = ledgerColors.sealedBg.copy(alpha = if (ledgerColors.isDark) 0.72f else 0.80f),
+                                border = BorderStroke(1.dp, ledgerColors.sealedInk.copy(alpha = 0.42f)),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
@@ -427,8 +431,13 @@ fun SmartPaymentSheetDialog(
                 // Live Waterfall Preview & Dual-Layer Progress Track
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, ledgerColors.hairline),
+                    color = ledgerColors.glassFill,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
+                        ),
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("smart_pay_preview_card"),
@@ -672,10 +681,16 @@ private fun QuickAmountChip(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
+        val ledgerColors = LocalLedgerColors.current
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, LocalLedgerColors.current.hairline),
+            color = ledgerColors.glassFill,
+            border = BorderStroke(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
+                ),
+            ),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),

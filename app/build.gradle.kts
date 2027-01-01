@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.inkledger.qwkzmx"
     minSdk = 24
     targetSdk = 37
-    versionCode = 16
-    versionName = "1.0.2"
+    versionCode = 18
+    versionName = "1.0.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
