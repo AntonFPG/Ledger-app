@@ -476,34 +476,30 @@ fun VaultSettingsScreen(
                     val isSyncing = cloudState.status == CloudSyncStatus.SYNCING
                     SledgerCard(shape = RoundedCornerShape(20.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                SledgerSectionLabel(
-                                    text = "CLOUD BACKUP",
-                                    icon = if (cloudState.isSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
-                                    iconTint = when (cloudState.status) {
-                                        CloudSyncStatus.SYNCED -> ledgerColors.sealedInk
-                                        CloudSyncStatus.ERROR -> ledgerColors.overdueInk
-                                        CloudSyncStatus.SYNCING -> ledgerColors.activeInk
-                                        else -> MaterialTheme.colorScheme.primary
-                                    },
-                                )
-                                val (stampLabel, stampTone) = when (cloudState.status) {
-                                    CloudSyncStatus.SYNCED -> "Synced" to StampTone.SEALED
-                                    CloudSyncStatus.SYNCING -> "Syncing" to StampTone.ACTIVE
-                                    CloudSyncStatus.ERROR -> "Retry" to StampTone.OVERDUE
-                                    CloudSyncStatus.IDLE -> "Ready" to StampTone.ACTIVE
-                                    CloudSyncStatus.SIGNED_OUT -> "Offline" to StampTone.NEUTRAL
-                                }
-                                LedgerStatusStamp(
-                                    label = stampLabel,
-                                    tone = stampTone,
-                                    modifier = Modifier.testTag("cloud_sync_status_stamp"),
-                                )
+                            val (stampLabel, stampTone) = when (cloudState.status) {
+                                CloudSyncStatus.SYNCED -> "Synced" to StampTone.SEALED
+                                CloudSyncStatus.SYNCING -> "Syncing" to StampTone.ACTIVE
+                                CloudSyncStatus.ERROR -> "Retry" to StampTone.OVERDUE
+                                CloudSyncStatus.IDLE -> "Ready" to StampTone.ACTIVE
+                                CloudSyncStatus.SIGNED_OUT -> "Offline" to StampTone.NEUTRAL
                             }
+                            SledgerSectionLabel(
+                                text = "CLOUD BACKUP",
+                                icon = if (cloudState.isSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
+                                iconTint = when (cloudState.status) {
+                                    CloudSyncStatus.SYNCED -> ledgerColors.sealedInk
+                                    CloudSyncStatus.ERROR -> ledgerColors.overdueInk
+                                    CloudSyncStatus.SYNCING -> ledgerColors.activeInk
+                                    else -> MaterialTheme.colorScheme.primary
+                                },
+                                trailing = {
+                                    LedgerStatusStamp(
+                                        label = stampLabel,
+                                        tone = stampTone,
+                                        modifier = Modifier.testTag("cloud_sync_status_stamp"),
+                                    )
+                                },
+                            )
 
                             if (!cloudState.isSignedIn) {
                                 Text(

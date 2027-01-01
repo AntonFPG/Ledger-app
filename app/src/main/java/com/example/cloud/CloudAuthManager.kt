@@ -15,6 +15,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -93,9 +94,12 @@ object CloudAuthManager {
     suspend fun signInWithGoogle(context: Context): CloudAuthResult {
         val activity = context.findActivity()
             ?: return CloudAuthResult.Error("Unable to find an active screen for Google Sign-In.")
+        val hasFirebase = runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
         val serverClientId = resolveWebClientId(context)
-        if (serverClientId.isBlank()) {
-            return CloudAuthResult.Error("Google Sign-In is not configured for this build.")
+        if (!hasFirebase || serverClientId.isBlank()) {
+            return CloudAuthResult.Error(
+                "Missing Firebase config (app/google-services.json) in this APK build. Add GOOGLE_SERVICES_JSON secret in GitHub and rebuild."
+            )
         }
 
         val credentialManager = CredentialManager.create(context)
