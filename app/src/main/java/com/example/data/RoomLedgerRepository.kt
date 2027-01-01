@@ -264,6 +264,7 @@ class RoomLedgerRepository(
         topUpSource: FundingSource? = null,
         topUpSourceCustom: String = "",
         topUpPrincipalCents: Long = 0L,
+        myInterestCentsOverride: Long? = null,
     ): Result<String> = runSafe {
         require(principalCents > 0L) { "Principal amount must be greater than ₱0.00." }
         val isSplit = topUpPrincipalCents > 0L
@@ -335,6 +336,7 @@ class RoomLedgerRepository(
             nativeInterestRateBps = nativeInterestRateBps,
             customDueDate = if (isShortTerm) customDueDate else null,
             topUpPrincipalCents = if (isSplit) topUpPrincipalCents else 0L,
+            myInterestCentsOverride = myInterestCentsOverride,
         )
 
         val now = System.currentTimeMillis()

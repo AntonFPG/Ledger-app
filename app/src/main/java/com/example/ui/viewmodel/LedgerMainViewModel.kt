@@ -693,6 +693,7 @@ class LedgerMainViewModel(
         topUpSource: FundingSource? = null,
         topUpSourceCustom: String = "",
         topUpPrincipalCents: Long = 0L,
+        myInterestCentsOverride: Long? = null,
         onCreated: (Result<String>) -> Unit,
     ) {
         viewModelScope.launch {
@@ -719,6 +720,7 @@ class LedgerMainViewModel(
                 topUpSource = topUpSource,
                 topUpSourceCustom = topUpSourceCustom,
                 topUpPrincipalCents = topUpPrincipalCents,
+                myInterestCentsOverride = myInterestCentsOverride,
             )
             _isBusy.value = false
             result.onSuccess {

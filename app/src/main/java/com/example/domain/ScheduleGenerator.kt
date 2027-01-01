@@ -182,8 +182,12 @@ object ScheduleGenerator {
         nativeInterestRateBps: Int = 0,
         customDueDate: LedgerDate? = null,
         topUpPrincipalCents: Long = 0L,
+        myInterestCentsOverride: Long? = null,
     ): GeneratedLoanSchedule {
         require(principalCents > 0L) { "Principal must be greater than zero" }
+        require(myInterestCentsOverride == null || myInterestCentsOverride >= 0L) {
+            "My interest cannot be negative"
+        }
         require(topUpPrincipalCents in 0L until principalCents) {
             "Top-up amount must be non-negative and less than total principal"
         }
@@ -208,7 +212,7 @@ object ScheduleGenerator {
                 durationMonths = 0,
                 termDays = termDays,
             )
-            val myInterestCents = calculateInterestCents(
+            val myInterestCents = myInterestCentsOverride ?: calculateInterestCents(
                 principalCents = principalCents,
                 interestType = interestType,
                 interestRateBps = interestRateBps,
@@ -243,7 +247,7 @@ object ScheduleGenerator {
             interestRateBps = nativeInterestRateBps,
             durationMonths = durationMonths,
         )
-        val myInterestCents = calculateInterestCents(
+        val myInterestCents = myInterestCentsOverride ?: calculateInterestCents(
             principalCents = principalCents,
             interestType = interestType,
             interestRateBps = interestRateBps,

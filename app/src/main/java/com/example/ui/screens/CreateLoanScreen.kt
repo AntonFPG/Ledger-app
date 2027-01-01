@@ -128,6 +128,7 @@ fun CreateLoanScreen(
         topUpSource: FundingSource?,
         topUpSourceCustom: String,
         topUpPrincipalCents: Long,
+        myInterestCentsOverride: Long?,
     ) -> Unit,
 ) {
     val ledgerColors = LocalLedgerColors.current
@@ -159,6 +160,9 @@ fun CreateLoanScreen(
     var topUpSource by rememberSaveable { mutableStateOf(FundingSource.MY_SAVINGS) }
     var topUpCustomSourceInput by rememberSaveable { mutableStateOf("") }
     var topUpPrincipalInput by rememberSaveable { mutableStateOf("") }
+    var useDesiredOverallRate by rememberSaveable { mutableStateOf(false) }
+    var desiredOverallRateType by rememberSaveable { mutableStateOf(InterestType.FLAT_MONTHLY) }
+    var desiredOverallRateInput by rememberSaveable { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val disbursementDate = remember(disbursementDateIso) {
@@ -211,12 +215,77 @@ fun CreateLoanScreen(
         }
     }
 
+    val hasNativeInterest = nativeInterestType != InterestType.ZERO_INTEREST && nativeInterestRateBps > 0 && principalCents > 0L
+    val isOverallTargetActive = hasNativeInterest && useDesiredOverallRate
+    val primaryPrincipalForCalc = (principalCents - effectiveTopUpCents).coerceAtLeast(0L)
+    val durationForCalc = if (isShortTerm) 0 else durationMonths
+    val termDaysForCalc = if (isShortTerm && isShortTermRangeValid) shortTermDays.toInt() else null
+
+    val nativeInterestCentsForTarget = remember(
+        hasNativeInterest, primaryPrincipalForCalc, nativeInterestType, nativeInterestRateBps, durationForCalc, termDaysForCalc,
+    ) {
+        if (!hasNativeInterest || (isShortTerm && termDaysForCalc == null)) 0L
+        else ScheduleGenerator.calculateInterestCents(
+            principalCents = primaryPrincipalForCalc,
+            interestType = nativeInterestType,
+            interestRateBps = nativeInterestRateBps,
+            durationMonths = durationForCalc,
+            termDays = termDaysForCalc,
+        )
+    }
+
+    val desiredOverallRateBps = remember(desiredOverallRateInput, isOverallTargetActive) {
+        if (!isOverallTargetActive) 0
+        else CurrencyFormatter.parsePercentToBpsOrNull(desiredOverallRateInput) ?: 0
+    }
+
+    val desiredOverallInterestCents = remember(
+        isOverallTargetActive, principalCents, desiredOverallRateType, desiredOverallRateBps, durationForCalc, termDaysForCalc,
+    ) {
+        if (!isOverallTargetActive || principalCents <= 0L || desiredOverallRateBps <= 0 || (isShortTerm && termDaysForCalc == null)) 0L
+        else ScheduleGenerator.calculateInterestCents(
+            principalCents = principalCents,
+            interestType = desiredOverallRateType,
+            interestRateBps = desiredOverallRateBps,
+            durationMonths = durationForCalc,
+            termDays = termDaysForCalc,
+        )
+    }
+
+    val isOverallTargetValid = !isOverallTargetActive || (
+        desiredOverallRateBps > 0 && desiredOverallInterestCents >= nativeInterestCentsForTarget
+        )
+
+    val targetMyInterestCentsOverride = if (isOverallTargetActive) {
+        (desiredOverallInterestCents - nativeInterestCentsForTarget).coerceAtLeast(0L)
+    } else {
+        null
+    }
+
+    val effectiveSubmitInterestType = if (isOverallTargetActive) desiredOverallRateType else interestType
+    val effectiveSubmitInterestRateBps = remember(
+        isOverallTargetActive, principalCents, targetMyInterestCentsOverride, desiredOverallRateType,
+        durationForCalc, termDaysForCalc, interestRateBps,
+    ) {
+        if (isOverallTargetActive && targetMyInterestCentsOverride != null) {
+            ScheduleGenerator.effectiveNativeRateBps(
+                totalPrincipalCents = principalCents,
+                nativeInterestCents = targetMyInterestCentsOverride,
+                nativeInterestType = desiredOverallRateType,
+                durationMonths = durationForCalc,
+                termDays = termDaysForCalc,
+            )
+        } else {
+            interestRateBps
+        }
+    }
+
     val liveSchedule = remember(
-        principalCents, interestType, interestRateBps,
+        principalCents, effectiveSubmitInterestType, effectiveSubmitInterestRateBps,
         nativeInterestType, nativeInterestRateBps,
         isShortTerm, durationMonths, frequency, biMonthlyRule,
         disbursementDate, customDueDate, isShortTermRangeValid,
-        effectiveTopUpCents,
+        effectiveTopUpCents, targetMyInterestCentsOverride,
     ) {
         if (principalCents <= 0L) {
             null
@@ -224,8 +293,8 @@ fun CreateLoanScreen(
             if (!isShortTermRangeValid) null
             else ScheduleGenerator.generate(
                 principalCents = principalCents,
-                interestType = interestType,
-                interestRateBps = interestRateBps,
+                interestType = effectiveSubmitInterestType,
+                interestRateBps = effectiveSubmitInterestRateBps,
                 durationMonths = 0,
                 frequency = RepaymentFrequency.ONE_TIME,
                 biMonthlyRule = BiMonthlyRule.NONE,
@@ -234,12 +303,13 @@ fun CreateLoanScreen(
                 nativeInterestRateBps = nativeInterestRateBps,
                 customDueDate = customDueDate,
                 topUpPrincipalCents = effectiveTopUpCents,
+                myInterestCentsOverride = targetMyInterestCentsOverride,
             )
         } else {
             ScheduleGenerator.generate(
                 principalCents = principalCents,
-                interestType = interestType,
-                interestRateBps = interestRateBps,
+                interestType = effectiveSubmitInterestType,
+                interestRateBps = effectiveSubmitInterestRateBps,
                 durationMonths = durationMonths,
                 frequency = frequency,
                 biMonthlyRule = if (frequency == RepaymentFrequency.BI_MONTHLY) biMonthlyRule else BiMonthlyRule.NONE,
@@ -247,6 +317,7 @@ fun CreateLoanScreen(
                 nativeInterestType = nativeInterestType,
                 nativeInterestRateBps = nativeInterestRateBps,
                 topUpPrincipalCents = effectiveTopUpCents,
+                myInterestCentsOverride = targetMyInterestCentsOverride,
             )
         }
     }
@@ -259,6 +330,20 @@ fun CreateLoanScreen(
                 totalPrincipalCents = liveSchedule.principalCents,
                 nativeInterestCents = liveSchedule.nativeInterestCents,
                 nativeInterestType = nativeInterestType,
+                durationMonths = if (isShortTerm) 0 else durationMonths,
+                termDays = if (isShortTerm) shortTermDays.toInt().takeIf { it > 0 } else null,
+            )
+        }
+    }
+
+    val effectiveOverallMonthlyRateBps = remember(liveSchedule, isShortTerm, durationMonths, shortTermDays) {
+        if (liveSchedule == null || liveSchedule.totalInterestCents <= 0L) {
+            0
+        } else {
+            ScheduleGenerator.effectiveNativeRateBps(
+                totalPrincipalCents = liveSchedule.principalCents,
+                nativeInterestCents = liveSchedule.totalInterestCents,
+                nativeInterestType = InterestType.FLAT_MONTHLY,
                 durationMonths = if (isShortTerm) 0 else durationMonths,
                 termDays = if (isShortTerm) shortTermDays.toInt().takeIf { it > 0 } else null,
             )
@@ -746,44 +831,277 @@ fun CreateLoanScreen(
                                     InterestType.FLAT_TOTAL,
                                     InterestType.ZERO_INTEREST,
                                 )
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(myInterestOrder) { type ->
-                                        FilterChip(
-                                            selected = interestType == type,
-                                            onClick = { interestType = type },
-                                            label = { Text(type.label) },
-                                            shape = chipShape,
-                                            colors = chipColors,
-                                            modifier = Modifier.testTag("interest_type_${type.name.lowercase()}"),
+
+                                // Desired Overall Interest Target (only when native interest is added)
+                                AnimatedVisibility(
+                                    visible = hasNativeInterest,
+                                    enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                                    exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 50.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "Set desired overall rate",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                            )
+                                            Text(
+                                                text = "Mine = overall interest − source native",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        SledgerAnimatedSwitch(
+                                            checked = useDesiredOverallRate,
+                                            onCheckedChange = { checked ->
+                                                useDesiredOverallRate = checked
+                                                if (checked && desiredOverallRateInput.isBlank()) {
+                                                    val suggestedMonthlyBps = (
+                                                        (if (blendedNativeRateBps > 0) blendedNativeRateBps else nativeInterestRateBps) +
+                                                            (if (interestType == InterestType.FLAT_MONTHLY) interestRateBps else 0)
+                                                        ).coerceAtLeast(0)
+                                                    if (suggestedMonthlyBps > 0) {
+                                                        desiredOverallRateInput = String.format(
+                                                            java.util.Locale.US,
+                                                            "%.2f",
+                                                            suggestedMonthlyBps / 100.0,
+                                                        ).trimEnd('0').trimEnd('.')
+                                                    }
+                                                }
+                                                validationError = null
+                                            },
+                                            modifier = Modifier.testTag("toggle_desired_overall_rate"),
                                         )
                                     }
                                 }
 
-                                AnimatedVisibility(
-                                    visible = interestType != InterestType.ZERO_INTEREST,
-                                    enter = expandVertically(tween(200)) + fadeIn(tween(180)),
-                                    exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
-                                ) {
+                                if (isOverallTargetActive) {
+                                    val overallModeOrder = listOf(
+                                        InterestType.FLAT_MONTHLY,
+                                        InterestType.FLAT_TOTAL,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        overallModeOrder.forEach { mode ->
+                                            val label = if (mode == InterestType.FLAT_MONTHLY) {
+                                                "Overall Monthly %"
+                                            } else {
+                                                "Overall Total %"
+                                            }
+                                            FilterChip(
+                                                selected = desiredOverallRateType == mode,
+                                                onClick = { desiredOverallRateType = mode },
+                                                label = { Text(label, maxLines = 1) },
+                                                shape = chipShape,
+                                                colors = chipColors,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("overall_rate_type_${mode.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+
+                                    val showOverallError = desiredOverallRateInput.isNotBlank() && !isOverallTargetValid
                                     OutlinedTextField(
-                                        value = interestRateInput,
-                                        onValueChange = { interestRateInput = it },
+                                        value = desiredOverallRateInput,
+                                        onValueChange = {
+                                            desiredOverallRateInput = it
+                                            validationError = null
+                                        },
                                         label = {
                                             Text(
-                                                if (interestType == InterestType.FLAT_MONTHLY) "My monthly rate (%)"
-                                                else "My total rate (%)"
+                                                if (desiredOverallRateType == InterestType.FLAT_MONTHLY) {
+                                                    "Desired overall monthly rate (%)"
+                                                } else {
+                                                    "Desired overall total rate (%)"
+                                                }
                                             )
                                         },
-                                        supportingText = if (isShortTerm && isShortTermRangeValid && interestType == InterestType.FLAT_MONTHLY) {
-                                            { Text("Prorated for ${shortTermDays}d (÷30)") }
-                                        } else null,
+                                        placeholder = { Text("e.g. 10") },
+                                        isError = showOverallError,
+                                        supportingText = {
+                                            when {
+                                                showOverallError && desiredOverallRateBps > 0 -> Text(
+                                                    "Must cover native interest of ${CurrencyFormatter.formatPhp(nativeInterestCentsForTarget)}."
+                                                )
+                                                isShortTerm && isShortTermRangeValid && desiredOverallRateType == InterestType.FLAT_MONTHLY -> Text(
+                                                    "Prorated for ${shortTermDays}d (÷30) on ${CurrencyFormatter.formatPhp(principalCents)}"
+                                                )
+                                                else -> Text(
+                                                    "On full ${CurrencyFormatter.formatPhp(principalCents)} principal"
+                                                )
+                                            }
+                                        },
                                         suffix = { Text("%", style = MonoFigureSmall) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .testTag("loan_interest_rate_input"),
+                                            .testTag("desired_overall_rate_input"),
                                     )
+                                } else {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(myInterestOrder) { type ->
+                                            FilterChip(
+                                                selected = interestType == type,
+                                                onClick = { interestType = type },
+                                                label = { Text(type.label) },
+                                                shape = chipShape,
+                                                colors = chipColors,
+                                                modifier = Modifier.testTag("interest_type_${type.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+
+                                    AnimatedVisibility(
+                                        visible = interestType != InterestType.ZERO_INTEREST,
+                                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                                        exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
+                                    ) {
+                                        OutlinedTextField(
+                                            value = interestRateInput,
+                                            onValueChange = { interestRateInput = it },
+                                            label = {
+                                                Text(
+                                                    if (interestType == InterestType.FLAT_MONTHLY) "My monthly rate (%)"
+                                                    else "My total rate (%)"
+                                                )
+                                            },
+                                            supportingText = if (isShortTerm && isShortTermRangeValid && interestType == InterestType.FLAT_MONTHLY) {
+                                                { Text("Prorated for ${shortTermDays}d (÷30)") }
+                                            } else null,
+                                            suffix = { Text("%", style = MonoFigureSmall) },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(14.dp),
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("loan_interest_rate_input"),
+                                        )
+                                    }
+                                }
+
+                                // Live 3-Row Breakdown: Native, Mine, and Overall Interest (with per-term / monthly)
+                                AnimatedVisibility(
+                                    visible = hasNativeInterest && liveSchedule != null,
+                                    enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                                    exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
+                                ) {
+                                    val sched = liveSchedule
+                                    if (sched != null) {
+                                        val count = sched.installmentCount.coerceAtLeast(1)
+                                        val isMulti = count > 1 && !isShortTerm
+                                        val isBiMo = isMulti && frequency == RepaymentFrequency.BI_MONTHLY && durationMonths > 0
+                                        val perTermUnit = if (frequency == RepaymentFrequency.MONTHLY) "/mo" else "/term"
+                                        val perTerm = ScheduleGenerator.splitForInstallment(
+                                            principalCents = sched.principalCents,
+                                            nativeInterestCents = sched.nativeInterestCents,
+                                            myInterestCents = sched.myInterestCents,
+                                            installmentCount = count,
+                                            sequenceNumber = 1,
+                                            topUpPrincipalCents = sched.topUpPrincipalCents,
+                                        )
+                                        val perMonth = if (isBiMo) {
+                                            ScheduleGenerator.splitForInstallment(
+                                                principalCents = sched.principalCents,
+                                                nativeInterestCents = sched.nativeInterestCents,
+                                                myInterestCents = sched.myInterestCents,
+                                                installmentCount = durationMonths,
+                                                sequenceNumber = 1,
+                                                topUpPrincipalCents = sched.topUpPrincipalCents,
+                                            )
+                                        } else {
+                                            null
+                                        }
+
+                                        fun formatPeriodic(termCents: Long, monthCents: Long?): String = when {
+                                            !isMulti -> "One-time"
+                                            monthCents != null -> "${CurrencyFormatter.formatPhp(termCents)}$perTermUnit · ${CurrencyFormatter.formatPhp(monthCents)}/mo"
+                                            else -> "${CurrencyFormatter.formatPhp(termCents)}$perTermUnit"
+                                        }
+
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            border = BorderStroke(1.dp, ledgerColors.hairline),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("interest_breakdown_card"),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = "INTEREST BREAKDOWN",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+
+                                                // Source Native row
+                                                InterestBreakdownLine(
+                                                    label = "Source Native ($effectiveSourceDisplayName)",
+                                                    subLabel = buildString {
+                                                        append(formatPeriodic(perTerm.nativeInterestCents, perMonth?.nativeInterestCents))
+                                                        if (blendedNativeRateBps > 0) {
+                                                            val unit = if (nativeInterestType == InterestType.FLAT_BI_MONTHLY) "/bi-mo" else "/mo"
+                                                            append(" · eff. ${CurrencyFormatter.formatRateBps(blendedNativeRateBps)}$unit")
+                                                        }
+                                                    },
+                                                    amountCents = sched.nativeInterestCents,
+                                                    amountColor = sourceTint,
+                                                )
+
+                                                // My Net Interest row
+                                                val myRateLabel = if (isOverallTargetActive && isOverallTargetValid && effectiveSubmitInterestRateBps > 0) {
+                                                    val unit = if (desiredOverallRateType == InterestType.FLAT_MONTHLY) "/mo" else " total"
+                                                    " · eff. ${CurrencyFormatter.formatRateBps(effectiveSubmitInterestRateBps)}$unit"
+                                                } else {
+                                                    ""
+                                                }
+                                                InterestBreakdownLine(
+                                                    label = if (isOverallTargetActive) "My Net (Overall − Native)" else "My Net Income",
+                                                    subLabel = formatPeriodic(perTerm.myInterestCents, perMonth?.myInterestCents) + myRateLabel,
+                                                    amountCents = sched.myInterestCents,
+                                                    amountColor = ledgerColors.sealedInk,
+                                                )
+
+                                                HorizontalDivider(color = ledgerColors.hairline)
+
+                                                // Overall Interest row
+                                                val perTermOverallCents = perTerm.nativeInterestCents + perTerm.myInterestCents
+                                                val perMonthOverallCents = perMonth?.let { it.nativeInterestCents + it.myInterestCents }
+                                                InterestBreakdownLine(
+                                                    label = "Overall Interest",
+                                                    subLabel = buildString {
+                                                        append(formatPeriodic(perTermOverallCents, perMonthOverallCents))
+                                                        if (effectiveOverallMonthlyRateBps > 0) {
+                                                            append(" · eff. ${CurrencyFormatter.formatRateBps(effectiveOverallMonthlyRateBps)}/mo")
+                                                        }
+                                                    },
+                                                    amountCents = sched.totalInterestCents,
+                                                    amountColor = MaterialTheme.colorScheme.onBackground,
+                                                    bold = true,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1477,6 +1795,10 @@ fun CreateLoanScreen(
                                         validationError = "Enter a valid principal amount."
                                     enableSplitFunding && !isTopUpAmountValid ->
                                         validationError = "Top-up amount must be greater than ₱0 and less than total principal."
+                                    isOverallTargetActive && desiredOverallRateBps <= 0 ->
+                                        validationError = "Enter a valid desired overall interest rate."
+                                    isOverallTargetActive && !isOverallTargetValid ->
+                                        validationError = "Overall interest must be at least ${CurrencyFormatter.formatPhp(nativeInterestCentsForTarget)} to cover native interest."
                                     isShortTerm && !isShortTermRangeValid ->
                                         validationError = "Due date must be 1 to 30 days after the start date."
                                     else -> {
@@ -1487,8 +1809,8 @@ fun CreateLoanScreen(
                                             newBorrowerPhone,
                                             newBorrowerNotes,
                                             principalCents,
-                                            interestType,
-                                            interestRateBps,
+                                            effectiveSubmitInterestType,
+                                            effectiveSubmitInterestRateBps,
                                             if (isShortTerm) 0 else durationMonths,
                                             if (isShortTerm) RepaymentFrequency.ONE_TIME else frequency,
                                             if (!isShortTerm && frequency == RepaymentFrequency.BI_MONTHLY) biMonthlyRule else BiMonthlyRule.NONE,
@@ -1503,11 +1825,12 @@ fun CreateLoanScreen(
                                             if (enableSplitFunding) topUpSource else null,
                                             if (enableSplitFunding) topUpCustomSourceInput.trim().take(FundingSource.MAX_CUSTOM_LABEL_LENGTH) else "",
                                             if (enableSplitFunding) effectiveTopUpCents else 0L,
+                                            targetMyInterestCentsOverride,
                                         )
                                     }
                                 }
                             },
-                            enabled = !isBusy && liveSchedule != null && (!enableSplitFunding || isTopUpAmountValid),
+                            enabled = !isBusy && liveSchedule != null && (!enableSplitFunding || isTopUpAmountValid) && isOverallTargetValid,
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
@@ -1603,5 +1926,44 @@ fun CreateLoanScreen(
         ) {
             DatePicker(state = datePickerState)
         }
+    }
+}
+
+@Composable
+private fun InterestBreakdownLine(
+    label: String,
+    subLabel: String,
+    amountCents: Long,
+    amountColor: Color,
+    bold: Boolean = false,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                text = label,
+                style = if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+                color = if (bold) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Text(
+                text = subLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AnimatedPhpAmount(
+            amountCents = amountCents,
+            style = MonoFigureSmall,
+            color = amountColor,
+        )
     }
 }

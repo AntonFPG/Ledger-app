@@ -420,7 +420,7 @@ private fun SledgerShell(
                                         borrowers = homeData.borrowers,
                                         isBusy = isBusy,
                                         onNavigateBack = { navController.popBackStack() },
-                                        onSubmitLoan = { existingBorrower, newName, newPhone, newNotes, principal, iType, rateBps, duration, freq, biRule, disbDate, feeType, feeVal, fundSource, customSource, nativeType, nativeRateBps, customDue, topUpSrc, topUpCustom, topUpPrincipal ->
+                                        onSubmitLoan = { existingBorrower, newName, newPhone, newNotes, principal, iType, rateBps, duration, freq, biRule, disbDate, feeType, feeVal, fundSource, customSource, nativeType, nativeRateBps, customDue, topUpSrc, topUpCustom, topUpPrincipal, myInterestOverride ->
                                             mainViewModel.createLoan(
                                                 existingBorrower = existingBorrower,
                                                 newBorrowerName = newName,
@@ -443,6 +443,7 @@ private fun SledgerShell(
                                                 topUpSource = topUpSrc,
                                                 topUpSourceCustom = topUpCustom,
                                                 topUpPrincipalCents = topUpPrincipal,
+                                                myInterestCentsOverride = myInterestOverride,
                                             ) { result ->
                                                 result.onSuccess { createdLoanId ->
                                                     navController.navigate("loan_detail/$createdLoanId") {

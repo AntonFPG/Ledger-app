@@ -460,4 +460,66 @@ class ScheduleAndCurrencyUnitTest {
         assertEquals(33_333L, splits[0].topUpPrincipalCents)
         assertEquals(33_334L, splits[2].topUpPrincipalCents)
     }
+
+    @Test
+    fun desiredOverallInterestOverrideComputesExactMineMinusNative() {
+        // User screenshot scenario: ₱9,000 total (BillEase ₱8,000 @ 4.22%/mo + ₱1,000 top-up), 5m Monthly
+        // Desired Overall = 10%/mo -> ₱4,500.00 total (₱900.00/mo)
+        // Native on ₱8,000 = ₱1,688.00 total (₱337.60/mo)
+        // Mine = Overall - Native = ₱2,812.00 exact (₱562.40/mo), no bps rounding drift
+        val totalPrincipal = 900_000L
+        val topUp = 100_000L
+        val nativeCents = ScheduleGenerator.calculateInterestCents(
+            principalCents = totalPrincipal - topUp,
+            interestType = InterestType.FLAT_MONTHLY,
+            interestRateBps = 422,
+            durationMonths = 5,
+        )
+        val overallTargetCents = ScheduleGenerator.calculateInterestCents(
+            principalCents = totalPrincipal,
+            interestType = InterestType.FLAT_MONTHLY,
+            interestRateBps = 1000,
+            durationMonths = 5,
+        )
+        val exactMineCents = overallTargetCents - nativeCents
+        val effMyBps = ScheduleGenerator.effectiveNativeRateBps(
+            totalPrincipalCents = totalPrincipal,
+            nativeInterestCents = exactMineCents,
+            nativeInterestType = InterestType.FLAT_MONTHLY,
+            durationMonths = 5,
+        )
+
+        val schedule = ScheduleGenerator.generate(
+            principalCents = totalPrincipal,
+            interestType = InterestType.FLAT_MONTHLY,
+            interestRateBps = effMyBps,
+            durationMonths = 5,
+            frequency = RepaymentFrequency.MONTHLY,
+            biMonthlyRule = BiMonthlyRule.NONE,
+            disbursementDate = LedgerDate(2027, 1, 2),
+            nativeInterestType = InterestType.FLAT_MONTHLY,
+            nativeInterestRateBps = 422,
+            topUpPrincipalCents = topUp,
+            myInterestCentsOverride = exactMineCents,
+        )
+
+        assertEquals(168_800L, schedule.nativeInterestCents)
+        assertEquals(281_200L, schedule.myInterestCents)
+        assertEquals(450_000L, schedule.totalInterestCents)
+        assertEquals(1_350_000L, schedule.totalPayableCents)
+        assertEquals(625, effMyBps) // 6.25%/mo effective net rate
+        assertEquals(schedule.totalPayableCents, schedule.installments.sumOf { it.expectedAmountCents })
+
+        val perMonth = ScheduleGenerator.splitForInstallment(
+            principalCents = schedule.principalCents,
+            nativeInterestCents = schedule.nativeInterestCents,
+            myInterestCents = schedule.myInterestCents,
+            installmentCount = 5,
+            sequenceNumber = 1,
+            topUpPrincipalCents = topUp,
+        )
+        assertEquals(33_760L, perMonth.nativeInterestCents)  // ₱337.60/mo
+        assertEquals(56_240L, perMonth.myInterestCents)      // ₱562.40/mo
+        assertEquals(90_000L, perMonth.nativeInterestCents + perMonth.myInterestCents) // ₱900.00/mo overall
+    }
 }
