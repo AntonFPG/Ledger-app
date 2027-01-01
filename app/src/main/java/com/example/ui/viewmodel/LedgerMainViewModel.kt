@@ -594,6 +594,11 @@ class LedgerMainViewModel(
                 _updateState.value = AppUpdateUiState.ReadyToInstall(release, apkFile)
                 _bannerMessage.value = "Allow installs from Sledger, then tap Install Update again."
             }
+            InstallLaunchResult.SIGNATURE_CONFLICT -> {
+                val msg = "Signing key differs from the installed app. Back up your ledger (Cloud or JSON), uninstall Sledger once, install v${release.versionName} from GitHub Releases, then restore."
+                _updateState.value = AppUpdateUiState.Error(msg)
+                _bannerMessage.value = msg
+            }
             InstallLaunchResult.FILE_MISSING -> {
                 _updateState.value = AppUpdateUiState.UpdateAvailable(release)
                 _bannerMessage.value = "Downloaded APK was cleared. Tap Download & Install again."
