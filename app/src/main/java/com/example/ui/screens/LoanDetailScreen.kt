@@ -804,10 +804,16 @@ private fun UnifiedLoanSummaryCard(
         loan.parsedFrequency == RepaymentFrequency.MONTHLY -> "Monthly"
         else -> "Bi-Monthly"
     }
+    val isOverdue = loan.isOverdueOn(today)
+    val nextDueDate = LedgerDate.parseOrNull(loan.nextDueDateIso)
+    val daysToNext = nextDueDate?.let { today.daysUntil(it) }
+    val isDueSoon = !loan.locked && !loan.parsedStatus.isClosed && !isOverdue && daysToNext != null && daysToNext in 0L..7L
+
     val (stampLabel, stampTone, barColor) = when {
         loan.locked || loan.parsedStatus.isClosed -> Triple(loan.parsedStatus.displayLabel, StampTone.SEALED, ledgerColors.sealedInk)
         loan.parsedStatus == LoanStatus.PENDING_VERIFICATION -> Triple("Pending Seal", StampTone.PENDING, ledgerColors.pendingInk)
-        loan.isOverdueOn(today) -> Triple("Overdue", StampTone.OVERDUE, ledgerColors.overdueInk)
+        isOverdue -> Triple("Overdue", StampTone.OVERDUE, ledgerColors.overdueInk)
+        isDueSoon -> Triple(if (daysToNext == 0L) "Due Today" else "Due in ${daysToNext}d", StampTone.OVERDUE, ledgerColors.overdueInk)
         else -> Triple("Active", StampTone.ACTIVE, ledgerColors.activeInk)
     }
 
@@ -1006,11 +1012,14 @@ private fun FlatInstallmentRow(
     val dueDate = LedgerDate.parseOrNull(installment.dueDateIso)
     val daysLeft = installment.daysUntilDue(today)
 
+    val isDueSoon = !loanLocked && !installment.locked && !installment.parsedStatus.isCleared && !isOverdue && daysLeft != null && daysLeft in 0L..7L
+
     val stateKey = when {
         loanLocked || installment.locked -> "locked"
         installment.parsedStatus.isCleared -> "cleared"
-        installment.parsedStatus == InstallmentStatus.PARTIAL -> "partial"
         isOverdue -> "overdue"
+        isDueSoon -> "due_soon"
+        installment.parsedStatus == InstallmentStatus.PARTIAL -> "partial"
         else -> "open"
     }
 
@@ -1028,9 +1037,8 @@ private fun FlatInstallmentRow(
 
     val secondaryColor = when {
         installment.parsedStatus.isCleared -> ledgerColors.sealedInk
+        isOverdue || isDueSoon -> ledgerColors.overdueInk
         installment.parsedStatus == InstallmentStatus.PARTIAL -> ledgerColors.pendingInk
-        isOverdue -> ledgerColors.overdueInk
-        daysLeft != null && daysLeft <= 7L -> ledgerColors.pendingInk
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -1066,7 +1074,7 @@ private fun FlatInstallmentRow(
                 "locked" -> Icons.Rounded.Lock to ledgerColors.sealedInk
                 "cleared" -> Icons.Rounded.CheckCircle to ledgerColors.sealedInk
                 "partial" -> Icons.Rounded.PieChart to ledgerColors.pendingInk
-                "overdue" -> Icons.Rounded.RadioButtonUnchecked to ledgerColors.overdueInk
+                "overdue", "due_soon" -> Icons.Rounded.RadioButtonUnchecked to ledgerColors.overdueInk
                 else -> Icons.Rounded.RadioButtonUnchecked to MaterialTheme.colorScheme.onSurfaceVariant
             }
             Icon(
@@ -1096,7 +1104,7 @@ private fun FlatInstallmentRow(
             style = MonoFigureSmall,
             color = when {
                 installment.parsedStatus.isCleared -> ledgerColors.sealedInk
-                isOverdue -> ledgerColors.overdueInk
+                isOverdue || isDueSoon -> ledgerColors.overdueInk
                 else -> MaterialTheme.colorScheme.onBackground
             },
         )

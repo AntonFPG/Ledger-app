@@ -33,9 +33,9 @@ val SealedInkDark = Color(0xFF34D399)
 val SealedBgDark = Color(0xFF112A22)
 
 // Funding Source Brand Colors
-val SourceGoldenAmberDark = Color(0xFFFFC557)  // Golden Amber — Shopee SPayLater
-val SourceSlateBlueDark = Color(0xFF7B8BB2)    // Slate Blue — BillEase
-val SourceSunsetCoralDark = Color(0xFFFF7A5F)  // Sunset Coral — Shopee SLoan
+val SourceReddishOrangeDark = Color(0xFFFF6E4A) // Reddish Orange — Shopee SPayLater
+val SourceWarmBlueDark = Color(0xFF5B9CF6)      // Warm Blue — BillEase
+val SourceLightOrangeDark = Color(0xFFFFB366)   // Lighter Orange — Shopee SLoan
 val SourceDeepTealDark = Color(0xFF189E94)     // Deep Teal — My Wallet
 val SourceSoftSageDark = Color(0xFF95AB87)     // Soft Sage — My Savings
 val SourceOthersDark = Color(0xFF94A3B8)       // Neutral Slate — Others
@@ -73,9 +73,9 @@ val DarkLedgerSemanticColors = LedgerSemanticColors(
     pendingBg = PendingBgDark,
     sealedInk = SealedInkDark,
     sealedBg = SealedBgDark,
-    sourceShopee = SourceGoldenAmberDark,
-    sourceBillEase = SourceSlateBlueDark,
-    sourceSLoan = SourceSunsetCoralDark,
+    sourceShopee = SourceReddishOrangeDark,
+    sourceBillEase = SourceWarmBlueDark,
+    sourceSLoan = SourceLightOrangeDark,
     sourceMyWallet = SourceDeepTealDark,
     sourceMySavings = SourceSoftSageDark,
     sourceOthers = SourceOthersDark,

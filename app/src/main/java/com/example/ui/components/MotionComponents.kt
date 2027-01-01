@@ -138,7 +138,7 @@ fun progressAccentPair(progress: Float): Pair<Color, Color> {
         clamped >= 0.99f -> c.sealedInk to Color(0xFF10B981)
         clamped >= 0.50f -> c.activeInk to c.sealedInk
         clamped >= 0.20f -> PrimaryAccentCobalt to c.activeInk
-        else -> c.pendingInk to c.sourceSLoan
+        else -> c.pendingInk to Color(0xFFF59E0B)
     }
 }
 

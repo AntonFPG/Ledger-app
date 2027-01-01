@@ -375,7 +375,7 @@ fun VaultSettingsScreen(
                                 VaultSpecRow(
                                     "Due within 7d",
                                     "$urgentAlertCount urgent",
-                                    if (urgentAlertCount > 0) ledgerColors.pendingInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    if (urgentAlertCount > 0) ledgerColors.overdueInk else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 HorizontalDivider(color = ledgerColors.hairline)
                                 VaultSpecRow(

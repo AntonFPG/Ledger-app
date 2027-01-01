@@ -277,8 +277,7 @@ fun DashboardScreen(
 
             // 7-Day Payment Alerts Card
             if (data.urgentSevenDayAlerts.isNotEmpty()) {
-                val anyOverdue = data.urgentSevenDayAlerts.any { it.isOverdue }
-                val alertTone = if (anyOverdue) ledgerColors.overdueInk else ledgerColors.pendingInk
+                val alertTone = ledgerColors.overdueInk
                 item(key = "alerts_card") {
                     SledgerCard(
                         shape = RoundedCornerShape(20.dp),
@@ -792,8 +791,8 @@ private fun AlertRowItem(
     onClick: () -> Unit,
 ) {
     val ledgerColors = LocalLedgerColors.current
-    val toneColor = if (alert.isOverdue) ledgerColors.overdueInk else ledgerColors.pendingInk
-    val stampTone = if (alert.isOverdue) StampTone.OVERDUE else StampTone.PENDING
+    val toneColor = ledgerColors.overdueInk
+    val stampTone = StampTone.OVERDUE
 
     Row(
         modifier = Modifier
@@ -867,7 +866,7 @@ private fun LoanSummaryCard(
         loan.locked || loan.parsedStatus.isClosed -> Triple(loan.parsedStatus.displayLabel, StampTone.SEALED, ledgerColors.sealedInk)
         loan.parsedStatus == LoanStatus.PENDING_VERIFICATION -> Triple("Pending Seal", StampTone.PENDING, ledgerColors.pendingInk)
         isOverdue -> Triple("Overdue", StampTone.OVERDUE, ledgerColors.overdueInk)
-        isDueSoon -> Triple(if (daysToNext == 0L) "Due Today" else "Due in ${daysToNext}d", StampTone.PENDING, ledgerColors.pendingInk)
+        isDueSoon -> Triple(if (daysToNext == 0L) "Due Today" else "Due in ${daysToNext}d", StampTone.OVERDUE, ledgerColors.overdueInk)
         else -> Triple("Active", StampTone.ACTIVE, ledgerColors.activeInk)
     }
 
