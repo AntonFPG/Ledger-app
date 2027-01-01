@@ -430,9 +430,9 @@ object ReceiptExportEngine {
     }
 
     private fun fundingSourceHexColor(source: FundingSource): Int = when (source) {
-        FundingSource.SHOPEE_SPAYLATER -> Color.parseColor("#FF6E4A")
+        FundingSource.SHOPEE_SPAYLATER -> Color.parseColor("#FACC15")
         FundingSource.BILLEASE -> Color.parseColor("#5B9CF6")
-        FundingSource.SHOPEE_SLOAN -> Color.parseColor("#FFB366")
+        FundingSource.SHOPEE_SLOAN -> Color.parseColor("#FF8C3A")
         FundingSource.MY_WALLET -> Color.parseColor("#189E94")
         FundingSource.MY_SAVINGS -> Color.parseColor("#95AB87")
         FundingSource.OTHERS -> Color.parseColor("#94A3B8")
