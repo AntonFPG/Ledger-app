@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.cloud.CloudSyncBus
 import com.example.data.AdminProfile
 import com.example.data.AuditLog
 import com.example.data.Installment
@@ -142,7 +141,6 @@ class LoanDetailViewModel(
                 _celebrationEvent.value = CelebrationTrigger(
                     isFullLoanComplete = paymentResult.enteredPendingVerification,
                 )
-                CloudSyncBus.notifyLocalMutation()
             }.onFailure { err ->
                 withContext(Dispatchers.IO) { ProofImageStorage.deleteProofFile(savedPath) }
                 _feedbackMessage.value = err.localizedMessage ?: "Payment failed."
@@ -187,7 +185,6 @@ class LoanDetailViewModel(
                     "Payment logged on #${targetInstallment.sequenceNumber} · Receipt ${payResult.receipt.receiptNumber}."
                 }
                 _celebrationEvent.value = CelebrationTrigger(isFullLoanComplete = payResult.enteredPendingVerification)
-                CloudSyncBus.notifyLocalMutation()
             }.onFailure { err ->
                 withContext(Dispatchers.IO) { ProofImageStorage.deleteProofFile(savedPath) }
                 _feedbackMessage.value = err.localizedMessage ?: "Payment failed."
@@ -249,7 +246,6 @@ class LoanDetailViewModel(
             _isMutating.value = false
             result.onSuccess {
                 _feedbackMessage.value = if (newLateFeeCents == 0L) "Late fee waived." else "Late fee applied."
-                CloudSyncBus.notifyLocalMutation()
             }.onFailure { err ->
                 _feedbackMessage.value = err.localizedMessage ?: "Late fee update failed."
             }
@@ -272,9 +268,7 @@ class LoanDetailViewModel(
                 note = note,
             )
             _isMutating.value = false
-            result.onSuccess {
-                CloudSyncBus.notifyLocalMutation()
-            }.onFailure { err ->
+            result.onFailure { err ->
                 _feedbackMessage.value = err.localizedMessage ?: "Could not initiate verdict."
             }
             onResult(result)
@@ -305,7 +299,6 @@ class LoanDetailViewModel(
             result.onSuccess {
                 _feedbackMessage.value = "Loan verified and permanently sealed."
                 _celebrationEvent.value = CelebrationTrigger(isFullLoanComplete = true)
-                CloudSyncBus.notifyLocalMutation()
             }
             onResult(result)
         }
@@ -327,7 +320,6 @@ class LoanDetailViewModel(
             _isMutating.value = false
             result.onSuccess {
                 _feedbackMessage.value = "Adjustment appended to audit log."
-                CloudSyncBus.notifyLocalMutation()
             }.onFailure { err ->
                 _feedbackMessage.value = err.localizedMessage ?: "Adjustment failed."
             }
@@ -340,9 +332,7 @@ class LoanDetailViewModel(
             _isMutating.value = true
             val result = repository.deleteLoan(loanId)
             _isMutating.value = false
-            result.onSuccess {
-                CloudSyncBus.notifyLocalMutation()
-            }.onFailure { err ->
+            result.onFailure { err ->
                 _feedbackMessage.value = err.localizedMessage ?: "Failed to delete loan."
             }
             onDeleted(result)

@@ -1037,50 +1037,6 @@ class RoomLedgerRepository(
         )
     }
 
-    suspend fun readCurrentSnapshot(): LedgerBackupSnapshot = LedgerBackupSnapshot(
-        schemaVersion = LedgerBackupCodec.SCHEMA_VERSION,
-        exportedAtMillis = System.currentTimeMillis(),
-        borrowers = dao.getAllBorrowers(),
-        loans = dao.getAllLoans(),
-        installments = dao.getAllInstallments(),
-        auditLogs = dao.getAllAuditLogs(),
-        receipts = dao.getAllReceipts(),
-    )
-
-    suspend fun restoreLedgerFromCloud(snapshot: LedgerBackupSnapshot): Result<RestoreSummary> = runSafe {
-        val now = System.currentTimeMillis()
-        database.withTransaction {
-            dao.clearReceiptsForRestore()
-            dao.clearInstallmentsForRestore()
-            dao.clearLoansForRestore()
-            dao.clearBorrowersForRestore()
-            dao.clearAuditLogsForRestore()
-
-            if (snapshot.borrowers.isNotEmpty()) dao.insertBorrowers(snapshot.borrowers)
-            if (snapshot.loans.isNotEmpty()) dao.insertLoans(snapshot.loans)
-            if (snapshot.installments.isNotEmpty()) dao.insertInstallmentsForRestore(snapshot.installments)
-            if (snapshot.auditLogs.isNotEmpty()) dao.insertAuditLogsForRestore(snapshot.auditLogs)
-            if (snapshot.receipts.isNotEmpty()) dao.insertReceiptsForRestore(snapshot.receipts)
-
-            dao.insertAuditLog(
-                AuditLog(
-                    id = newId("log"),
-                    actionType = AuditActionType.BACKUP_RESTORED.name,
-                    amountCents = 0L,
-                    summary = "Restored Firebase cloud backup (${snapshot.loans.size} loans, ${snapshot.borrowers.size} borrowers, ${snapshot.installments.size} installments, ${snapshot.receipts.size} receipts).",
-                    createdAtMillis = now,
-                )
-            )
-        }
-        RestoreSummary(
-            borrowerCount = snapshot.borrowers.size,
-            loanCount = snapshot.loans.size,
-            installmentCount = snapshot.installments.size,
-            auditLogCount = snapshot.auditLogs.size,
-            receiptCount = snapshot.receipts.size,
-        )
-    }
-
     private inline fun <T> runSafe(block: () -> T): Result<T> = try {
         Result.success(block())
     } catch (e: CancellationException) {

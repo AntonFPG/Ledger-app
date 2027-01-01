@@ -192,7 +192,6 @@ private fun SledgerShell(
 ) {
     val homeState by mainViewModel.homeState.collectAsStateWithLifecycle()
     val alertPreferences by mainViewModel.alertPreferences.collectAsStateWithLifecycle()
-    val cloudState by mainViewModel.cloudState.collectAsStateWithLifecycle()
     val isBusy by mainViewModel.isBusy.collectAsStateWithLifecycle()
     val bannerMessage by mainViewModel.bannerMessage.collectAsStateWithLifecycle()
 
@@ -201,10 +200,6 @@ private fun SledgerShell(
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-
-    LaunchedEffect(Unit) {
-        mainViewModel.attemptSilentCloudSignIn(context)
-    }
 
     LaunchedEffect(bannerMessage) {
         if (!bannerMessage.isNullOrBlank()) {
@@ -375,19 +370,11 @@ private fun SledgerShell(
                                         scheduledAlertCount = homeData.allScheduledAlerts.size,
                                         urgentAlertCount = homeData.urgentSevenDayAlerts.size,
                                         alertPreferences = alertPreferences,
-                                        cloudState = cloudState,
                                         isDarkTheme = isDarkTheme,
                                         isBusy = isBusy,
                                         onUpdateAlertPreferences = { mainViewModel.updateAlertPreferences(it) },
                                         onToggleDarkTheme = { mainViewModel.toggleDarkTheme(it) },
                                         onSendTestAlert = { mainViewModel.sendTestPaymentAlert() },
-                                        onCloudSignInResult = { mainViewModel.handleCloudSignInResult(it) },
-                                        onCloudSignOut = { mainViewModel.signOutCloud(context) },
-                                        onToggleCloudAutoSync = { mainViewModel.setCloudAutoSyncEnabled(it) },
-                                        onCloudBackupNow = { mainViewModel.backupToCloudNow() },
-                                        onPrepareCloudRestore = { mainViewModel.prepareCloudRestore() },
-                                        onConfirmCloudRestore = { mainViewModel.confirmCloudRestore() },
-                                        onDismissCloudRestore = { mainViewModel.dismissCloudRestore() },
                                         onExportBackupUri = { uri -> mainViewModel.exportBackupToUri(uri) },
                                         onReadBackupUri = { uri, cb -> mainViewModel.readAndValidateBackupUri(uri, cb) },
                                         onRestoreBackupWithPasscode = { pin, json, cb ->
