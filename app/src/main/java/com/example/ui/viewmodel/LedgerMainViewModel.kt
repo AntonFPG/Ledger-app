@@ -852,6 +852,7 @@ class LedgerMainViewModel(
                 LoanStatus.PENDING_VERIFICATION -> {
                     pendingCount++
                     totalCollectible += loan.remainingBalanceCents
+                    activePrincipal += loan.principalCents
                     activeSourcePayback += loan.sourcePaybackCents
                     activeMyIncome += loan.effectiveMyInterestCents
                 }

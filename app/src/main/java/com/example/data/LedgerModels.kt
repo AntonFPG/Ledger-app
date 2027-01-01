@@ -242,22 +242,24 @@ data class Loan(
 
     /** Blended effective native rate (in bps) across total borrower principal. */
     val effectiveBlendedNativeRateBps: Int
-        get() {
-            val disb = LedgerDate.parseOrNull(disbursementDateIso)
-            val due = LedgerDate.parseOrNull(nextDueDateIso)
-            val termDays = if (isShortTerm && disb != null && due != null) {
-                disb.daysUntil(due).toInt().takeIf { it > 0 }
-            } else {
-                null
-            }
-            return com.example.domain.ScheduleGenerator.effectiveNativeRateBps(
-                totalPrincipalCents = principalCents,
-                nativeInterestCents = nativeInterestCents,
-                nativeInterestType = parsedNativeInterestType,
-                durationMonths = durationMonths,
-                termDays = termDays,
-            )
+        get() = effectiveBlendedNativeRateBps(dueDateIsoOverride = null)
+
+    fun effectiveBlendedNativeRateBps(dueDateIsoOverride: String?): Int {
+        val disb = LedgerDate.parseOrNull(disbursementDateIso)
+        val due = LedgerDate.parseOrNull(dueDateIsoOverride ?: nextDueDateIso)
+        val termDays = if (isShortTerm && disb != null && due != null) {
+            disb.daysUntil(due).toInt().takeIf { it > 0 }
+        } else {
+            null
         }
+        return com.example.domain.ScheduleGenerator.effectiveNativeRateBps(
+            totalPrincipalCents = principalCents,
+            nativeInterestCents = nativeInterestCents,
+            nativeInterestType = parsedNativeInterestType,
+            durationMonths = durationMonths,
+            termDays = termDays,
+        )
+    }
 
     val totalDueWithFeesCents: Long
         get() = totalPayableCents + totalLateFeesCents

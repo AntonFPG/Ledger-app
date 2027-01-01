@@ -59,6 +59,8 @@ object AppUpdateManager {
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com",
+        "uploads.github.com",
         "codeload.github.com",
     )
 
@@ -212,7 +214,11 @@ object AppUpdateManager {
                     if (compareVersions(cleanVersion, BuildConfig.VERSION_NAME) <= 0) {
                         return@withContext Result.success(null)
                     }
-                    val notes = json.optString("body", "").trim().take(280)
+                    val notes = if (json.isNull("body")) {
+                        ""
+                    } else {
+                        json.optString("body", "").trim().take(280)
+                    }
                     Result.success(
                         AppUpdateRelease(
                             versionName = cleanVersion,
@@ -366,7 +372,7 @@ object AppUpdateManager {
                 if (next.isNullOrBlank()) {
                     throw IllegalStateException("Redirect location missing.")
                 }
-                currentUrl = next
+                currentUrl = URL(URL(currentUrl), next).toString()
             } else {
                 return conn
             }

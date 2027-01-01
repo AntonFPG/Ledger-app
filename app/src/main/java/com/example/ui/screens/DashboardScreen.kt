@@ -125,12 +125,20 @@ fun DashboardScreen(
         val bySource = if (selectedSourceKey.isNullOrBlank()) {
             byStatus
         } else {
-            byStatus.filter { "${it.parsedFundingSource.name}|${it.fundingSourceLabel}" == selectedSourceKey }
+            byStatus.filter { loan ->
+                val primaryMatch = "${loan.parsedFundingSource.name}|${loan.fundingSourceLabel}" == selectedSourceKey
+                val topUpMatch = loan.isSplitFunded &&
+                    loan.parsedTopUpSource != null &&
+                    loan.topUpSourceLabel != null &&
+                    "${loan.parsedTopUpSource!!.name}|${loan.topUpSourceLabel}" == selectedSourceKey
+                primaryMatch || topUpMatch
+            }
         }
         val query = searchQuery.trim()
         if (query.isEmpty()) bySource else bySource.filter {
             it.borrowerName.contains(query, ignoreCase = true) ||
-                it.fundingSourceLabel.contains(query, ignoreCase = true)
+                it.fundingSourceLabel.contains(query, ignoreCase = true) ||
+                (it.topUpSourceLabel?.contains(query, ignoreCase = true) == true)
         }
     }
 

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.inkledger.qwkzmx"
     minSdk = 24
     targetSdk = 37
-    versionCode = 22
-    versionName = "1.0.8"
+    versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 23
+    versionName = (project.findProperty("appVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.0.9"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

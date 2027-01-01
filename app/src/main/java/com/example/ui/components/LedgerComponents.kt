@@ -59,6 +59,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -911,7 +913,7 @@ fun MasterPasscodeSetupDialog(
     onDismiss: (() -> Unit)? = null,
     onPasscodeConfirmed: (String) -> Unit,
 ) {
-    var step by remember { mutableStateOf(1) }
+    var step by remember { mutableIntStateOf(1) }
     var firstEntry by remember { mutableStateOf("") }
     var currentInput by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
@@ -1254,7 +1256,7 @@ fun NumericPasscodeKeypad(
 ) {
     val haptic = LocalHapticFeedback.current
     var lastPressedKey by remember { mutableStateOf<String?>(null) }
-    var lastPressedNanos by remember { mutableStateOf(0L) }
+    var lastPressedNanos by remember { mutableLongStateOf(0L) }
 
     val handleKeyPress: (String, () -> Unit) -> Unit = { key, action ->
         if (enabled) {

@@ -2,14 +2,21 @@ package com.example.cloud
 
 import android.content.Context
 import com.example.R
+import com.example.data.AuditActionType
 import com.example.data.AuditLog
 import com.example.data.Borrower
 import com.example.data.FundingSource
 import com.example.data.Installment
+import com.example.data.InstallmentStatus
 import com.example.data.LedgerBackupCodec
 import com.example.data.LedgerBackupSnapshot
 import com.example.data.Loan
+import com.example.data.LoanStatus
 import com.example.data.PaymentReceipt
+import com.example.domain.BiMonthlyRule
+import com.example.domain.InterestType
+import com.example.domain.LateFeeType
+import com.example.domain.RepaymentFrequency
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.CollectionReference
@@ -305,16 +312,16 @@ class FirestoreSyncRepository(
     )
 
     private fun Loan.toFirestoreBaseMap(): Map<String, Any?> = linkedMapOf(
-        "borrowerId" to borrowerId.take(128),
+        "borrowerId" to borrowerId.ifBlank { "unknown" }.take(128),
         "borrowerName" to borrowerName.ifBlank { "Unnamed" }.take(120),
         "principalCents" to principalCents.coerceAtLeast(1L),
-        "interestType" to interestType.take(40),
+        "interestType" to interestType.ifBlank { InterestType.FLAT_MONTHLY.name }.take(40),
         "interestRateBps" to interestRateBps.coerceAtLeast(0),
         "durationMonths" to durationMonths.coerceIn(0, 120),
-        "frequency" to frequency.take(40),
-        "biMonthlyRule" to biMonthlyRule.take(40),
-        "disbursementDateIso" to disbursementDateIso.take(20),
-        "lateFeeType" to lateFeeType.take(40),
+        "frequency" to frequency.ifBlank { RepaymentFrequency.MONTHLY.name }.take(40),
+        "biMonthlyRule" to biMonthlyRule.ifBlank { BiMonthlyRule.NONE.name }.take(40),
+        "disbursementDateIso" to disbursementDateIso.ifBlank { "1970-01-01" }.take(20),
+        "lateFeeType" to lateFeeType.ifBlank { LateFeeType.NONE.name }.take(40),
         "lateFeeValue" to lateFeeValue.coerceAtLeast(0L),
         "totalInterestCents" to totalInterestCents.coerceAtLeast(0L),
         "totalPayableCents" to totalPayableCents.coerceAtLeast(0L),
@@ -323,18 +330,18 @@ class FirestoreSyncRepository(
         "remainingBalanceCents" to remainingBalanceCents.coerceAtLeast(0L),
         "installmentCount" to installmentCount.coerceIn(1, 500),
         "paidInstallmentCount" to paidInstallmentCount.coerceIn(0, 500),
-        "nextDueDateIso" to nextDueDateIso?.take(20),
+        "nextDueDateIso" to nextDueDateIso?.takeIf { it.isNotBlank() }?.take(20),
         "nextDueAmountCents" to nextDueAmountCents?.coerceAtLeast(0L),
-        "status" to status.take(40),
+        "status" to status.ifBlank { LoanStatus.ACTIVE.name }.take(40),
         "locked" to locked,
-        "verdictType" to verdictType?.take(40),
+        "verdictType" to verdictType?.takeIf { it.isNotBlank() }?.take(40),
         "finalSettlementCents" to finalSettlementCents?.coerceAtLeast(0L),
         "signatureHash" to signatureHash?.take(200),
         "verifiedAtMillis" to verifiedAtMillis?.coerceAtLeast(0L),
         "verdictNote" to verdictNote?.take(1000),
-        "fundingSource" to fundingSource.take(40),
+        "fundingSource" to fundingSource.ifBlank { FundingSource.MY_WALLET.name }.take(40),
         "fundingSourceCustom" to fundingSourceCustom?.take(40),
-        "nativeInterestType" to nativeInterestType.take(40),
+        "nativeInterestType" to nativeInterestType.ifBlank { InterestType.ZERO_INTEREST.name }.take(40),
         "nativeInterestRateBps" to nativeInterestRateBps.coerceAtLeast(0),
         "nativeInterestCents" to nativeInterestCents.coerceAtLeast(0L),
         "myInterestCents" to effectiveMyInterestCents.coerceAtLeast(0L),
@@ -346,13 +353,13 @@ class FirestoreSyncRepository(
     )
 
     private fun Installment.toFirestoreBaseMap(): Map<String, Any?> = linkedMapOf(
-        "loanId" to loanId.take(128),
+        "loanId" to loanId.ifBlank { "unknown" }.take(128),
         "sequenceNumber" to sequenceNumber.coerceIn(1, 500),
-        "dueDateIso" to dueDateIso.take(20),
+        "dueDateIso" to dueDateIso.ifBlank { "1970-01-01" }.take(20),
         "expectedAmountCents" to expectedAmountCents.coerceAtLeast(0L),
         "lateFeeCents" to lateFeeCents.coerceAtLeast(0L),
         "paidAmountCents" to paidAmountCents.coerceAtLeast(0L),
-        "status" to status.take(40),
+        "status" to status.ifBlank { InstallmentStatus.PENDING.name }.take(40),
         "paidAtMillis" to paidAtMillis?.coerceAtLeast(0L),
         "lastPaymentNote" to lastPaymentNote?.take(1000),
         "locked" to locked,
@@ -364,7 +371,7 @@ class FirestoreSyncRepository(
         "loanId" to loanId?.take(128),
         "borrowerName" to borrowerName?.take(120),
         "installmentSequence" to installmentSequence?.coerceAtLeast(0),
-        "actionType" to actionType.take(60),
+        "actionType" to actionType.ifBlank { AuditActionType.LOAN_CREATED.name }.take(60),
         "amountCents" to amountCents,
         "summary" to summary.take(1000),
         "signatureHash" to signatureHash?.take(200),
@@ -372,11 +379,11 @@ class FirestoreSyncRepository(
     )
 
     private fun PaymentReceipt.toFirestoreBaseMap(): Map<String, Any?> = linkedMapOf(
-        "receiptNumber" to receiptNumber.take(60),
-        "loanId" to loanId.take(128),
+        "receiptNumber" to receiptNumber.ifBlank { id.ifBlank { "SLG-RECEIPT" } }.take(60),
+        "loanId" to loanId.ifBlank { "unknown" }.take(128),
         "borrowerName" to borrowerName.ifBlank { "Unnamed" }.take(120),
         "borrowerPhone" to borrowerPhone.take(40),
-        "fundingSource" to fundingSource.take(40),
+        "fundingSource" to fundingSource.ifBlank { FundingSource.MY_WALLET.name }.take(40),
         "fundingSourceLabel" to fundingSourceLabel.ifBlank { "My Wallet" }.take(60),
         "paymentMode" to paymentMode.ifBlank { "PAYMENT" }.take(40),
         "amountPaidCents" to amountPaidCents.coerceAtLeast(0L),

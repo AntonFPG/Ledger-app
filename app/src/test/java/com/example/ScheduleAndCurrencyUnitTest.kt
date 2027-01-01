@@ -543,4 +543,35 @@ class ScheduleAndCurrencyUnitTest {
         assertNull(AppUpdateManager.normalizeRepoInput("a/b/c"))
         assertNull(AppUpdateManager.normalizeRepoInput("https://evil.example/owner/repo"))
     }
+
+    @Test
+    fun settledShortTermSplitLoanRetainsBlendedNativeRateWithDueDateOverride() {
+        // 15-day short-term loan: ₱10,000 total (₱8,000 BillEase @ 4%/mo + ₱2,000 Savings top-up)
+        // Native on ₱8,000 for 15d = 8000 * 0.04 * 15 / 30 = ₱160.00 -> blended on ₱10,000 = 3.20%/mo
+        val settledLoan = Loan(
+            id = "loan_short_settled",
+            borrowerId = "brw_1",
+            borrowerName = "Test Borrower",
+            principalCents = 1_000_000L,
+            durationMonths = 0,
+            frequency = RepaymentFrequency.ONE_TIME.name,
+            disbursementDateIso = "2027-01-01",
+            nextDueDateIso = null, // cleared after payoff
+            totalInterestCents = 16_000L,
+            totalPayableCents = 1_016_000L,
+            remainingBalanceCents = 0L,
+            installmentCount = 1,
+            paidInstallmentCount = 1,
+            status = LoanStatus.CLOSED_PAID.name,
+            locked = true,
+            fundingSource = FundingSource.BILLEASE.name,
+            nativeInterestType = InterestType.FLAT_MONTHLY.name,
+            nativeInterestRateBps = 400,
+            nativeInterestCents = 16_000L,
+            myInterestCents = 0L,
+            topUpSource = FundingSource.MY_SAVINGS.name,
+            topUpPrincipalCents = 200_000L,
+        )
+        assertEquals(320, settledLoan.effectiveBlendedNativeRateBps(dueDateIsoOverride = "2027-01-16"))
+    }
 }

@@ -192,11 +192,14 @@ object LedgerBackupCodec {
         val loansArr = root.getJSONArray("loans")
         val loans = List(loansArr.length()) { idx ->
             val o = loansArr.getJSONObject(idx)
+            val decodedPrincipalCents = o.getLong("principalCents").coerceAtLeast(1L)
+            val decodedTopUpCents = o.optLong("topUpPrincipalCents", 0L)
+                .coerceIn(0L, (decodedPrincipalCents - 1L).coerceAtLeast(0L))
             Loan(
                 id = o.getString("id"),
                 borrowerId = o.getString("borrowerId"),
                 borrowerName = o.getString("borrowerName"),
-                principalCents = o.getLong("principalCents"),
+                principalCents = decodedPrincipalCents,
                 interestType = o.getString("interestType"),
                 interestRateBps = o.getInt("interestRateBps"),
                 durationMonths = o.getInt("durationMonths"),
@@ -234,10 +237,11 @@ object LedgerBackupCodec {
                 } else {
                     o.getLong("totalInterestCents")
                 },
-                topUpSource = o.optNullableString("topUpSource"),
-                topUpSourceCustom = o.optNullableString("topUpSourceCustom")
-                    ?.take(FundingSource.MAX_CUSTOM_LABEL_LENGTH),
-                topUpPrincipalCents = o.optLong("topUpPrincipalCents", 0L).coerceAtLeast(0L),
+                topUpSource = if (decodedTopUpCents > 0L) o.optNullableString("topUpSource") else null,
+                topUpSourceCustom = if (decodedTopUpCents > 0L) {
+                    o.optNullableString("topUpSourceCustom")?.take(FundingSource.MAX_CUSTOM_LABEL_LENGTH)
+                } else null,
+                topUpPrincipalCents = decodedTopUpCents,
                 createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis()),
                 updatedAtMillis = o.optLong("updatedAtMillis", System.currentTimeMillis()),
             )

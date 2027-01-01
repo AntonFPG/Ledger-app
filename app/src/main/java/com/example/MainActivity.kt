@@ -70,6 +70,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -566,7 +567,7 @@ private fun FlatSlidingBottomBar(
             // Sliding flat two-stop gradient indicator bar at top of selected tab
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorOffset + (tabWidth - 36.dp) / 2f)
+                    .offset { IntOffset((indicatorOffset + (tabWidth - 36.dp) / 2f).roundToPx(), 0) }
                     .width(36.dp)
                     .height(3.dp)
                     .clip(CircleShape)

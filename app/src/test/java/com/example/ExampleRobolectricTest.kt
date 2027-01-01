@@ -300,6 +300,40 @@ class ExampleRobolectricTest {
         assertNull(oldDecoded.loans.first().topUpSource)
         assertEquals(0L, oldDecoded.loans.first().topUpPrincipalCents)
         assertEquals(500_000L, oldDecoded.loans.first().primaryPrincipalCents)
+
+        val malformedSplit = """
+            {
+              "format": "sledger_backup",
+              "schemaVersion": 5,
+              "exportedAtMillis": 1700000000000,
+              "borrowers": [],
+              "loans": [
+                {
+                  "id": "loan_bad_split",
+                  "borrowerId": "brw_1",
+                  "borrowerName": "Split Test",
+                  "principalCents": 100000,
+                  "interestType": "ZERO_INTEREST",
+                  "interestRateBps": 0,
+                  "durationMonths": 1,
+                  "frequency": "MONTHLY",
+                  "disbursementDateIso": "2027-01-01",
+                  "totalInterestCents": 0,
+                  "totalPayableCents": 100000,
+                  "remainingBalanceCents": 100000,
+                  "installmentCount": 1,
+                  "status": "ACTIVE",
+                  "topUpSource": "MY_SAVINGS",
+                  "topUpPrincipalCents": 250000
+                }
+              ],
+              "installments": [],
+              "auditLogs": []
+            }
+        """.trimIndent()
+        val clamped = LedgerBackupCodec.decode(malformedSplit).getOrThrow().loans.first()
+        assertEquals(99_999L, clamped.topUpPrincipalCents)
+        assertEquals(1L, clamped.primaryPrincipalCents)
     }
 
     @Test

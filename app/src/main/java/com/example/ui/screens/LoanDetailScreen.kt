@@ -67,6 +67,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -157,7 +158,7 @@ fun LoanDetailScreen(
     var inlinePasscodeError by remember { mutableStateOf<String?>(null) }
     var verdictModalError by remember { mutableStateOf<String?>(null) }
     var pendingVerdictType by remember { mutableStateOf(VerdictType.FULLY_PAID) }
-    var pendingSettlementCents by remember { mutableStateOf(0L) }
+    var pendingSettlementCents by remember { mutableLongStateOf(0L) }
     var pendingVerdictNote by remember { mutableStateOf("") }
     var showPostCloseAdjustmentDialog by remember { mutableStateOf(false) }
 
@@ -954,7 +955,7 @@ private fun UnifiedLoanSummaryCard(
                             InterestType.FLAT_MONTHLY -> "/mo"
                             else -> ""
                         }
-                        val blendedBps = loan.effectiveBlendedNativeRateBps
+                        val blendedBps = loan.effectiveBlendedNativeRateBps(singleDueDateIso)
                         val nativeSubLabel = buildString {
                             if (loan.isSplitFunded && blendedBps > 0) {
                                 append("Eff. ${CurrencyFormatter.formatRateBps(blendedBps)}$nativePeriod on total")
