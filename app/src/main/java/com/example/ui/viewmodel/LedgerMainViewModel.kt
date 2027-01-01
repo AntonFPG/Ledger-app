@@ -4,6 +4,12 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.cloud.CloudAuthManager
+import com.example.cloud.CloudAuthResult
+import com.example.cloud.CloudSyncBus
+import com.example.cloud.CloudSyncState
+import com.example.cloud.CloudSyncStatus
+import com.example.cloud.FirestoreSyncRepository
 import com.example.data.AdminProfile
 import com.example.data.AuditLog
 import com.example.data.Borrower
@@ -23,8 +29,13 @@ import com.example.domain.RepaymentFrequency
 import com.example.notifications.PaymentAlertItem
 import com.example.notifications.PaymentAlertScheduler
 import com.example.notifications.SmartAlertPreferences
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -97,6 +108,9 @@ class LedgerMainViewModel(
 ) : ViewModel() {
 
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val cloudSyncRepo = FirestoreSyncRepository(appContext)
+    private var autoSyncJob: Job? = null
+    private var suppressAutoSync = false
 
     private val _isDarkTheme = MutableStateFlow(true)
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
@@ -119,12 +133,286 @@ class LedgerMainViewModel(
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
 
+    private val _cloudState = MutableStateFlow(buildInitialCloudState())
+    val cloudState: StateFlow<CloudSyncState> = _cloudState.asStateFlow()
+
+    private val authStateListener = FirebaseAuth.AuthStateListener { auth ->
+        val user = auth.currentUser
+        val current = _cloudState.value
+        if (user == null) {
+            autoSyncJob?.cancel()
+            _cloudState.value = current.copy(
+                isSignedIn = false,
+                userEmail = null,
+                displayName = null,
+                status = CloudSyncStatus.SIGNED_OUT,
+                pendingRestoreMeta = null,
+            )
+        } else {
+            _cloudState.value = current.copy(
+                isSignedIn = true,
+                userEmail = user.email,
+                displayName = user.displayName,
+                status = if (current.status == CloudSyncStatus.SIGNED_OUT) {
+                    if (current.lastSyncedAtMillis != null) CloudSyncStatus.SYNCED else CloudSyncStatus.IDLE
+                } else {
+                    current.status
+                },
+                lastError = null,
+            )
+        }
+    }
+
     init {
         if (!prefs.getBoolean(KEY_DARK_THEME, true)) {
             prefs.edit().putBoolean(KEY_DARK_THEME, true).apply()
         }
+        runCatching { Firebase.auth.addAuthStateListener(authStateListener) }
         viewModelScope.launch(Dispatchers.Default) {
             repository.ensureDefaultOwnerPasscode()
+        }
+        viewModelScope.launch {
+            CloudSyncBus.mutations.collect {
+                scheduleDebouncedAutoSync()
+            }
+        }
+        if (_cloudState.value.isSignedIn) {
+            refreshCloudBackupMetaSilently()
+        }
+    }
+
+    override fun onCleared() {
+        autoSyncJob?.cancel()
+        runCatching { Firebase.auth.removeAuthStateListener(authStateListener) }
+        super.onCleared()
+    }
+
+    private fun buildInitialCloudState(): CloudSyncState {
+        val user = CloudAuthManager.currentUser()
+        val autoSync = prefs.getBoolean(KEY_CLOUD_AUTO_SYNC, true)
+        val lastSynced = prefs.getLong(KEY_CLOUD_LAST_SYNCED, 0L).takeIf { it > 0L }
+        return CloudSyncState(
+            isSignedIn = user != null,
+            userEmail = user?.email,
+            displayName = user?.displayName,
+            autoSyncEnabled = autoSync,
+            status = when {
+                user == null -> CloudSyncStatus.SIGNED_OUT
+                lastSynced != null -> CloudSyncStatus.SYNCED
+                else -> CloudSyncStatus.IDLE
+            },
+            lastSyncedAtMillis = lastSynced,
+        )
+    }
+
+    fun attemptSilentCloudSignIn(activityContext: Context) {
+        if (_cloudState.value.isSignedIn) return
+        viewModelScope.launch {
+            val result = CloudAuthManager.attemptAutoSignIn(activityContext)
+            if (result is CloudAuthResult.SignedIn) {
+                refreshCloudBackupMetaSilently()
+            }
+        }
+    }
+
+    fun handleCloudSignInResult(result: CloudAuthResult) {
+        when (result) {
+            is CloudAuthResult.SignedIn -> {
+                _cloudState.value = _cloudState.value.copy(
+                    isSignedIn = true,
+                    userEmail = result.user.email,
+                    displayName = result.user.displayName,
+                    status = CloudSyncStatus.IDLE,
+                    lastError = null,
+                )
+                _bannerMessage.value = "Signed in as ${result.user.email ?: "Google user"}."
+                refreshCloudBackupMetaSilently()
+            }
+            CloudAuthResult.Cancelled -> Unit
+            is CloudAuthResult.Error -> {
+                _cloudState.value = _cloudState.value.copy(lastError = result.message)
+                _bannerMessage.value = result.message
+            }
+        }
+    }
+
+    fun signOutCloud(context: Context) {
+        viewModelScope.launch {
+            autoSyncJob?.cancel()
+            CloudAuthManager.signOut(context)
+            _cloudState.value = _cloudState.value.copy(
+                isSignedIn = false,
+                userEmail = null,
+                displayName = null,
+                status = CloudSyncStatus.SIGNED_OUT,
+                lastError = null,
+                pendingRestoreMeta = null,
+            )
+            _bannerMessage.value = "Signed out of cloud backup. Local ledger is intact."
+        }
+    }
+
+    fun setCloudAutoSyncEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CLOUD_AUTO_SYNC, enabled).apply()
+        _cloudState.value = _cloudState.value.copy(autoSyncEnabled = enabled)
+        if (enabled && _cloudState.value.isSignedIn) {
+            scheduleDebouncedAutoSync()
+        }
+        _bannerMessage.value = if (enabled) "Auto-sync enabled." else "Auto-sync paused. Manual backup still works."
+    }
+
+    private fun refreshCloudBackupMetaSilently() {
+        viewModelScope.launch {
+            val result = cloudSyncRepo.fetchCloudMeta()
+            result.onSuccess { meta ->
+                if (meta != null) {
+                    val savedMillis = meta.lastBackupAtMillis.takeIf { it > 0L }
+                    if (savedMillis != null) {
+                        prefs.edit().putLong(KEY_CLOUD_LAST_SYNCED, savedMillis).apply()
+                    }
+                    _cloudState.value = _cloudState.value.copy(
+                        lastSyncedAtMillis = savedMillis ?: _cloudState.value.lastSyncedAtMillis,
+                        status = if (_cloudState.value.status == CloudSyncStatus.SYNCING) {
+                            CloudSyncStatus.SYNCING
+                        } else {
+                            CloudSyncStatus.SYNCED
+                        },
+                        lastError = null,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun scheduleDebouncedAutoSync() {
+        if (suppressAutoSync) return
+        val state = _cloudState.value
+        if (!state.isSignedIn || !state.autoSyncEnabled) return
+        autoSyncJob?.cancel()
+        autoSyncJob = viewModelScope.launch {
+            delay(AUTO_SYNC_DEBOUNCE_MILLIS)
+            performCloudBackup(userInitiated = false)
+        }
+    }
+
+    fun backupToCloudNow() {
+        autoSyncJob?.cancel()
+        viewModelScope.launch {
+            performCloudBackup(userInitiated = true)
+        }
+    }
+
+    private suspend fun performCloudBackup(userInitiated: Boolean) {
+        if (!_cloudState.value.isSignedIn) {
+            if (userInitiated) _bannerMessage.value = "Sign in with Google to back up to the cloud."
+            return
+        }
+        _cloudState.value = _cloudState.value.copy(
+            status = CloudSyncStatus.SYNCING,
+            lastError = null,
+        )
+        val snapshot = try {
+            withContext(Dispatchers.IO) {
+                repository.readCurrentSnapshot()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.localizedMessage ?: "Could not read local ledger for cloud backup."
+            _cloudState.value = _cloudState.value.copy(status = CloudSyncStatus.ERROR, lastError = msg)
+            if (userInitiated) _bannerMessage.value = msg
+            return
+        }
+
+        val result = cloudSyncRepo.uploadBackupSnapshot(snapshot)
+        result.onSuccess { meta ->
+            prefs.edit().putLong(KEY_CLOUD_LAST_SYNCED, meta.lastBackupAtMillis).apply()
+            _cloudState.value = _cloudState.value.copy(
+                status = CloudSyncStatus.SYNCED,
+                lastSyncedAtMillis = meta.lastBackupAtMillis,
+                lastError = null,
+            )
+            if (userInitiated) {
+                _bannerMessage.value = "Backed up ${meta.loanCount} loans & ${meta.borrowerCount} borrowers to cloud."
+            }
+        }.onFailure { err ->
+            val msg = err.localizedMessage ?: "Cloud backup failed."
+            _cloudState.value = _cloudState.value.copy(
+                status = CloudSyncStatus.ERROR,
+                lastError = msg,
+            )
+            if (userInitiated) _bannerMessage.value = msg
+        }
+    }
+
+    fun prepareCloudRestore() {
+        if (!_cloudState.value.isSignedIn) {
+            _bannerMessage.value = "Sign in with Google to restore from cloud."
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = cloudSyncRepo.fetchCloudMeta()
+            _isBusy.value = false
+            result.onSuccess { meta ->
+                if (meta == null) {
+                    _bannerMessage.value = "No cloud backup found for this account yet."
+                } else {
+                    _cloudState.value = _cloudState.value.copy(
+                        pendingRestoreMeta = meta,
+                        lastError = null,
+                    )
+                }
+            }.onFailure { err ->
+                val msg = err.localizedMessage ?: "Could not check cloud backup."
+                _cloudState.value = _cloudState.value.copy(lastError = msg)
+                _bannerMessage.value = msg
+            }
+        }
+    }
+
+    fun dismissCloudRestore() {
+        _cloudState.value = _cloudState.value.copy(pendingRestoreMeta = null)
+    }
+
+    fun confirmCloudRestore() {
+        viewModelScope.launch {
+            _isBusy.value = true
+            _cloudState.value = _cloudState.value.copy(
+                pendingRestoreMeta = null,
+                status = CloudSyncStatus.SYNCING,
+                lastError = null,
+            )
+            val download = cloudSyncRepo.downloadBackupSnapshot()
+            download.onSuccess { (meta, snapshot) ->
+                suppressAutoSync = true
+                val restoreResult = try {
+                    withContext(Dispatchers.IO) {
+                        repository.restoreLedgerFromCloud(snapshot)
+                    }
+                } finally {
+                    suppressAutoSync = false
+                }
+                _isBusy.value = false
+                restoreResult.onSuccess { summary ->
+                    prefs.edit().putLong(KEY_CLOUD_LAST_SYNCED, meta.lastBackupAtMillis).apply()
+                    _cloudState.value = _cloudState.value.copy(
+                        status = CloudSyncStatus.SYNCED,
+                        lastSyncedAtMillis = meta.lastBackupAtMillis,
+                        lastError = null,
+                    )
+                    _bannerMessage.value = "Restored ${summary.loanCount} loans & ${summary.borrowerCount} borrowers from cloud. Proof photos stay local."
+                }.onFailure { err ->
+                    val msg = err.localizedMessage ?: "Could not apply cloud backup locally."
+                    _cloudState.value = _cloudState.value.copy(status = CloudSyncStatus.ERROR, lastError = msg)
+                    _bannerMessage.value = msg
+                }
+            }.onFailure { err ->
+                _isBusy.value = false
+                val msg = err.localizedMessage ?: "Cloud restore failed."
+                _cloudState.value = _cloudState.value.copy(status = CloudSyncStatus.ERROR, lastError = msg)
+                _bannerMessage.value = msg
+            }
         }
     }
 
@@ -290,6 +578,7 @@ class LedgerMainViewModel(
             _isBusy.value = false
             result.onSuccess { summary ->
                 _bannerMessage.value = "Restored ${summary.loanCount} loans & ${summary.borrowerCount} borrowers."
+                scheduleDebouncedAutoSync()
             }.onFailure { err ->
                 _bannerMessage.value = err.localizedMessage ?: "Backup restore failed."
             }
@@ -352,6 +641,7 @@ class LedgerMainViewModel(
             _isBusy.value = false
             result.onSuccess {
                 _bannerMessage.value = if (existingBorrowerId.isNullOrBlank()) "Borrower added." else "Borrower updated."
+                scheduleDebouncedAutoSync()
             }.onFailure { err ->
                 _bannerMessage.value = err.localizedMessage ?: "Could not save borrower."
             }
@@ -369,6 +659,7 @@ class LedgerMainViewModel(
             _isBusy.value = false
             result.onSuccess {
                 _bannerMessage.value = "Borrower deleted. Existing loan history was kept."
+                scheduleDebouncedAutoSync()
             }.onFailure { err ->
                 _bannerMessage.value = err.localizedMessage ?: "Could not delete borrower."
             }
@@ -399,6 +690,9 @@ class LedgerMainViewModel(
         nativeInterestType: InterestType = InterestType.ZERO_INTEREST,
         nativeInterestRateBps: Int = 0,
         customDueDate: LedgerDate? = null,
+        topUpSource: FundingSource? = null,
+        topUpSourceCustom: String = "",
+        topUpPrincipalCents: Long = 0L,
         onCreated: (Result<String>) -> Unit,
     ) {
         viewModelScope.launch {
@@ -422,10 +716,14 @@ class LedgerMainViewModel(
                 nativeInterestType = nativeInterestType,
                 nativeInterestRateBps = nativeInterestRateBps,
                 customDueDate = customDueDate,
+                topUpSource = topUpSource,
+                topUpSourceCustom = topUpSourceCustom,
+                topUpPrincipalCents = topUpPrincipalCents,
             )
             _isBusy.value = false
             result.onSuccess {
                 _bannerMessage.value = "Loan recorded & 7-day payment alerts scheduled."
+                scheduleDebouncedAutoSync()
             }.onFailure { err ->
                 _bannerMessage.value = err.localizedMessage ?: "Could not issue loan."
             }
@@ -483,8 +781,16 @@ class LedgerMainViewModel(
         val totalMyIncome = loans.sumOf { it.effectiveMyInterestCents }
         val totalAllLoans = loans.sumOf { it.totalDueWithFeesCents }
 
-        val loansByKey = loans.groupBy { it.parsedFundingSource to it.fundingSourceLabel }
-        val breakdownKeys = LinkedHashSet<Pair<FundingSource, String>>()
+        data class SourceAcc(
+            var principalCents: Long = 0L,
+            var nativeInterestCents: Long = 0L,
+            var myInterestCents: Long = 0L,
+            var totalPayableCents: Long = 0L,
+            var remainingCents: Long = 0L,
+            val loanIds: MutableSet<String> = mutableSetOf(),
+        )
+
+        val buckets = LinkedHashMap<Pair<FundingSource, String>, SourceAcc>()
         listOf(
             FundingSource.SHOPEE_SPAYLATER,
             FundingSource.BILLEASE,
@@ -492,39 +798,57 @@ class LedgerMainViewModel(
             FundingSource.MY_WALLET,
             FundingSource.MY_SAVINGS,
         ).forEach { src ->
-            breakdownKeys.add(src to src.displayLabel)
-        }
-        val customOthersKeys = loansByKey.keys.filter { it.first == FundingSource.OTHERS }
-        if (customOthersKeys.isEmpty()) {
-            breakdownKeys.add(FundingSource.OTHERS to FundingSource.OTHERS.displayLabel)
-        } else {
-            breakdownKeys.addAll(customOthersKeys)
+            buckets[src to src.displayLabel] = SourceAcc()
         }
 
-        val groupedBySource = breakdownKeys
-            .map { key ->
-                val groupLoans = loansByKey[key].orEmpty()
-                val groupPrincipal = groupLoans.sumOf { it.principalCents }
-                val groupNativeInterest = groupLoans.sumOf { it.nativeInterestCents }
-                val groupSourcePayback = groupPrincipal + groupNativeInterest
-                val groupMyInterest = groupLoans.sumOf { it.effectiveMyInterestCents }
-                val groupPayable = groupLoans.sumOf { it.totalDueWithFeesCents }
-                val groupRemaining = groupLoans.filter { !it.locked }.sumOf { it.remainingBalanceCents }
-                val share = if (totalAllSourcePayback > 0L) {
-                    (groupSourcePayback.toFloat() / totalAllSourcePayback.toFloat()).coerceIn(0f, 1f)
+        loans.forEach { loan ->
+            val primaryKey = loan.parsedFundingSource to loan.fundingSourceLabel
+            val primaryAcc = buckets.getOrPut(primaryKey) { SourceAcc() }
+            primaryAcc.principalCents += loan.primaryPrincipalCents
+            primaryAcc.nativeInterestCents += loan.nativeInterestCents
+            primaryAcc.myInterestCents += loan.effectiveMyInterestCents
+            primaryAcc.totalPayableCents += loan.totalDueWithFeesCents
+            if (!loan.locked) {
+                primaryAcc.remainingCents += loan.remainingBalanceCents
+            }
+            primaryAcc.loanIds.add(loan.id)
+
+            if (loan.isSplitFunded) {
+                val topUpSrc = loan.parsedTopUpSource
+                val topUpLbl = loan.topUpSourceLabel
+                if (topUpSrc != null && topUpLbl != null) {
+                    val topUpKey = topUpSrc to topUpLbl
+                    val topUpAcc = buckets.getOrPut(topUpKey) { SourceAcc() }
+                    topUpAcc.principalCents += loan.topUpPrincipalCents
+                    topUpAcc.loanIds.add(loan.id)
+                }
+            }
+        }
+
+        val hasCustomOthers = buckets.keys.any { it.first == FundingSource.OTHERS }
+        if (!hasCustomOthers) {
+            buckets[FundingSource.OTHERS to FundingSource.OTHERS.displayLabel] = SourceAcc()
+        }
+
+        val totalPortfolioSourceOut = buckets.values.sumOf { it.principalCents + it.nativeInterestCents }
+        val groupedBySource = buckets.entries
+            .map { (key, acc) ->
+                val groupSourcePayback = acc.principalCents + acc.nativeInterestCents
+                val share = if (totalPortfolioSourceOut > 0L) {
+                    (groupSourcePayback.toFloat() / totalPortfolioSourceOut.toFloat()).coerceIn(0f, 1f)
                 } else {
                     0f
                 }
                 SourceBreakdownItem(
                     source = key.first,
                     label = key.second,
-                    principalCents = groupPrincipal,
-                    nativeInterestCents = groupNativeInterest,
+                    principalCents = acc.principalCents,
+                    nativeInterestCents = acc.nativeInterestCents,
                     sourcePaybackCents = groupSourcePayback,
-                    myInterestCents = groupMyInterest,
-                    totalPayableCents = groupPayable,
-                    remainingCents = groupRemaining,
-                    loanCount = groupLoans.size,
+                    myInterestCents = acc.myInterestCents,
+                    totalPayableCents = acc.totalPayableCents,
+                    remainingCents = acc.remainingCents,
+                    loanCount = acc.loanIds.size,
                     fraction = share,
                 )
             }
@@ -556,7 +880,10 @@ class LedgerMainViewModel(
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5000L
+        const val AUTO_SYNC_DEBOUNCE_MILLIS = 2000L
         const val PREFS_NAME = "sledger_prefs"
         const val KEY_DARK_THEME = "dark_theme_enabled"
+        const val KEY_CLOUD_AUTO_SYNC = "cloud_auto_sync_enabled"
+        const val KEY_CLOUD_LAST_SYNCED = "cloud_last_synced_millis"
     }
 }

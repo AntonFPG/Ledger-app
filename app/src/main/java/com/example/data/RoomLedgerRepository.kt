@@ -261,8 +261,33 @@ class RoomLedgerRepository(
         nativeInterestType: InterestType = InterestType.ZERO_INTEREST,
         nativeInterestRateBps: Int = 0,
         customDueDate: LedgerDate? = null,
+        topUpSource: FundingSource? = null,
+        topUpSourceCustom: String = "",
+        topUpPrincipalCents: Long = 0L,
     ): Result<String> = runSafe {
         require(principalCents > 0L) { "Principal amount must be greater than ₱0.00." }
+        val isSplit = topUpPrincipalCents > 0L
+        if (isSplit) {
+            require(topUpSource != null) { "Please select a top-up funding source." }
+            require(topUpPrincipalCents < principalCents) {
+                "Top-up amount must be less than total principal."
+            }
+        }
+        val cleanTopUpCustom = if (isSplit && topUpSource == FundingSource.OTHERS) {
+            topUpSourceCustom.trim().take(FundingSource.MAX_CUSTOM_LABEL_LENGTH)
+        } else {
+            ""
+        }
+        if (isSplit && topUpSource == FundingSource.OTHERS) {
+            require(cleanTopUpCustom.isNotEmpty()) {
+                "Please specify the top-up funding source (max 20 characters)."
+            }
+        }
+        val effectiveTopUpLabel = if (isSplit && topUpSource != null) {
+            if (topUpSource == FundingSource.OTHERS) cleanTopUpCustom else topUpSource.displayLabel
+        } else {
+            null
+        }
         val isShortTerm = durationMonths == 0 || frequency == RepaymentFrequency.ONE_TIME
         val effectiveDurationMonths = if (isShortTerm) 0 else durationMonths
         val effectiveFrequency = if (isShortTerm) RepaymentFrequency.ONE_TIME else frequency
@@ -309,6 +334,7 @@ class RoomLedgerRepository(
             nativeInterestType = nativeInterestType,
             nativeInterestRateBps = nativeInterestRateBps,
             customDueDate = if (isShortTerm) customDueDate else null,
+            topUpPrincipalCents = if (isSplit) topUpPrincipalCents else 0L,
         )
 
         val now = System.currentTimeMillis()
@@ -371,6 +397,9 @@ class RoomLedgerRepository(
                     nativeInterestRateBps = if (nativeInterestType == InterestType.ZERO_INTEREST) 0 else nativeInterestRateBps,
                     nativeInterestCents = schedule.nativeInterestCents,
                     myInterestCents = schedule.myInterestCents,
+                    topUpSource = if (isSplit) topUpSource?.name else null,
+                    topUpSourceCustom = if (isSplit) cleanTopUpCustom.ifEmpty { null } else null,
+                    topUpPrincipalCents = if (isSplit) topUpPrincipalCents else 0L,
                     createdAtMillis = now,
                     updatedAtMillis = now,
                 )
@@ -400,10 +429,18 @@ class RoomLedgerRepository(
                 val freqLabel = if (effectiveFrequency == RepaymentFrequency.MONTHLY) "monthly" else "bi-monthly"
                 "${effectiveDurationMonths}m $freqLabel, ${schedule.installmentCount} installments"
             }
-            val splitSuffix = if (schedule.nativeInterestCents > 0L) {
+            val splitSuffix = if (isSplit && effectiveTopUpLabel != null) {
+                " · Split ${CurrencyFormatter.formatPhp(schedule.primaryPrincipalCents)} $effectiveSourceLabel + ${CurrencyFormatter.formatPhp(topUpPrincipalCents)} $effectiveTopUpLabel recoup" +
+                    " · Due primary ${CurrencyFormatter.formatPhp(schedule.sourcePaybackCents)}, My income ${CurrencyFormatter.formatPhp(schedule.myInterestCents)}"
+            } else if (schedule.nativeInterestCents > 0L) {
                 " · Source payback ${CurrencyFormatter.formatPhp(schedule.sourcePaybackCents)}, My income ${CurrencyFormatter.formatPhp(schedule.myInterestCents)}"
             } else {
                 ""
+            }
+            val auditSourceLabel = if (isSplit && effectiveTopUpLabel != null) {
+                "$effectiveSourceLabel + $effectiveTopUpLabel"
+            } else {
+                effectiveSourceLabel
             }
             dao.insertAuditLog(
                 AuditLog(
@@ -412,7 +449,7 @@ class RoomLedgerRepository(
                     borrowerName = borrowerName,
                     actionType = AuditActionType.LOAN_CREATED.name,
                     amountCents = schedule.totalPayableCents,
-                    summary = "Issued ${CurrencyFormatter.formatPhp(principalCents)} to $borrowerName via $effectiveSourceLabel ($termSummary$splitSuffix).",
+                    summary = "Issued ${CurrencyFormatter.formatPhp(principalCents)} to $borrowerName via $auditSourceLabel ($termSummary$splitSuffix).",
                     createdAtMillis = now,
                 )
             )
@@ -989,6 +1026,50 @@ class RoomLedgerRepository(
             )
         }
 
+        RestoreSummary(
+            borrowerCount = snapshot.borrowers.size,
+            loanCount = snapshot.loans.size,
+            installmentCount = snapshot.installments.size,
+            auditLogCount = snapshot.auditLogs.size,
+            receiptCount = snapshot.receipts.size,
+        )
+    }
+
+    suspend fun readCurrentSnapshot(): LedgerBackupSnapshot = LedgerBackupSnapshot(
+        schemaVersion = LedgerBackupCodec.SCHEMA_VERSION,
+        exportedAtMillis = System.currentTimeMillis(),
+        borrowers = dao.getAllBorrowers(),
+        loans = dao.getAllLoans(),
+        installments = dao.getAllInstallments(),
+        auditLogs = dao.getAllAuditLogs(),
+        receipts = dao.getAllReceipts(),
+    )
+
+    suspend fun restoreLedgerFromCloud(snapshot: LedgerBackupSnapshot): Result<RestoreSummary> = runSafe {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            dao.clearReceiptsForRestore()
+            dao.clearInstallmentsForRestore()
+            dao.clearLoansForRestore()
+            dao.clearBorrowersForRestore()
+            dao.clearAuditLogsForRestore()
+
+            if (snapshot.borrowers.isNotEmpty()) dao.insertBorrowers(snapshot.borrowers)
+            if (snapshot.loans.isNotEmpty()) dao.insertLoans(snapshot.loans)
+            if (snapshot.installments.isNotEmpty()) dao.insertInstallmentsForRestore(snapshot.installments)
+            if (snapshot.auditLogs.isNotEmpty()) dao.insertAuditLogsForRestore(snapshot.auditLogs)
+            if (snapshot.receipts.isNotEmpty()) dao.insertReceiptsForRestore(snapshot.receipts)
+
+            dao.insertAuditLog(
+                AuditLog(
+                    id = newId("log"),
+                    actionType = AuditActionType.BACKUP_RESTORED.name,
+                    amountCents = 0L,
+                    summary = "Restored Firebase cloud backup (${snapshot.loans.size} loans, ${snapshot.borrowers.size} borrowers, ${snapshot.installments.size} installments, ${snapshot.receipts.size} receipts).",
+                    createdAtMillis = now,
+                )
+            )
+        }
         RestoreSummary(
             borrowerCount = snapshot.borrowers.size,
             loanCount = snapshot.loans.size,

@@ -29,7 +29,7 @@ data class RestoreSummary(
 object LedgerBackupCodec {
 
     const val FORMAT_ID = "sledger_backup"
-    const val SCHEMA_VERSION = 4
+    const val SCHEMA_VERSION = 5
 
     fun encode(
         borrowers: List<Borrower>,
@@ -94,6 +94,9 @@ object LedgerBackupCodec {
                         put("nativeInterestRateBps", l.nativeInterestRateBps)
                         put("nativeInterestCents", l.nativeInterestCents)
                         put("myInterestCents", l.effectiveMyInterestCents)
+                        put("topUpSource", l.topUpSource ?: JSONObject.NULL)
+                        put("topUpSourceCustom", l.topUpSourceCustom ?: JSONObject.NULL)
+                        put("topUpPrincipalCents", l.topUpPrincipalCents)
                         put("createdAtMillis", l.createdAtMillis)
                         put("updatedAtMillis", l.updatedAtMillis)
                     })
@@ -231,6 +234,10 @@ object LedgerBackupCodec {
                 } else {
                     o.getLong("totalInterestCents")
                 },
+                topUpSource = o.optNullableString("topUpSource"),
+                topUpSourceCustom = o.optNullableString("topUpSourceCustom")
+                    ?.take(FundingSource.MAX_CUSTOM_LABEL_LENGTH),
+                topUpPrincipalCents = o.optLong("topUpPrincipalCents", 0L).coerceAtLeast(0L),
                 createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis()),
                 updatedAtMillis = o.optLong("updatedAtMillis", System.currentTimeMillis()),
             )

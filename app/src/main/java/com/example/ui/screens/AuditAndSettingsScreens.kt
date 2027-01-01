@@ -29,9 +29,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Key
@@ -51,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,11 +66,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.cloud.CloudAuthManager
+import com.example.cloud.CloudAuthResult
+import com.example.cloud.CloudSyncState
+import com.example.cloud.CloudSyncStatus
 import com.example.data.AdminProfile
 import com.example.data.AuditActionType
 import com.example.data.AuditLog
 import com.example.data.LedgerBackupSnapshot
 import com.example.data.RestoreSummary
+import kotlinx.coroutines.launch
 import com.example.domain.CurrencyFormatter
 import com.example.domain.LedgerDate
 import com.example.notifications.PaymentAlertReceiver
@@ -276,11 +286,19 @@ fun VaultSettingsScreen(
     scheduledAlertCount: Int,
     urgentAlertCount: Int,
     alertPreferences: SmartAlertPreferences,
+    cloudState: CloudSyncState,
     isDarkTheme: Boolean,
     isBusy: Boolean,
     onUpdateAlertPreferences: (SmartAlertPreferences) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
     onSendTestAlert: () -> Unit,
+    onCloudSignInResult: (CloudAuthResult) -> Unit,
+    onCloudSignOut: () -> Unit,
+    onToggleCloudAutoSync: (Boolean) -> Unit,
+    onCloudBackupNow: () -> Unit,
+    onPrepareCloudRestore: () -> Unit,
+    onConfirmCloudRestore: () -> Unit,
+    onDismissCloudRestore: () -> Unit,
     onExportBackupUri: (Uri) -> Unit,
     onReadBackupUri: (Uri, (Result<Pair<String, LedgerBackupSnapshot>>) -> Unit) -> Unit,
     onRestoreBackupWithPasscode: (String, String, (Result<RestoreSummary>) -> Unit) -> Unit,
@@ -289,7 +307,9 @@ fun VaultSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val ledgerColors = LocalLedgerColors.current
+    var isSigningIn by remember { mutableStateOf(false) }
     var hasNotifPermission by remember {
         mutableStateOf(PaymentAlertReceiver.hasNotificationPermission(context))
     }
@@ -346,7 +366,7 @@ fun VaultSettingsScreen(
             item(key = "vault_header") {
                 SledgerScreenHeader(
                     title = "Vault",
-                    subtitle = "Alerts, JSON backup & local settings",
+                    subtitle = "Alerts, Cloud & JSON backup",
                 )
             }
 
@@ -450,9 +470,194 @@ fun VaultSettingsScreen(
                 }
             }
 
-            // 2. JSON Backup & Restore Card
-            item(key = "section_backup") {
+            // 2. Cloud Backup (Optional Google Sign-In) Card
+            item(key = "section_cloud_backup") {
                 StaggeredReveal(index = 1) {
+                    val isSyncing = cloudState.status == CloudSyncStatus.SYNCING
+                    SledgerCard(shape = RoundedCornerShape(20.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SledgerSectionLabel(
+                                    text = "CLOUD BACKUP",
+                                    icon = if (cloudState.isSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
+                                    iconTint = when (cloudState.status) {
+                                        CloudSyncStatus.SYNCED -> ledgerColors.sealedInk
+                                        CloudSyncStatus.ERROR -> ledgerColors.overdueInk
+                                        CloudSyncStatus.SYNCING -> ledgerColors.activeInk
+                                        else -> MaterialTheme.colorScheme.primary
+                                    },
+                                )
+                                val (stampLabel, stampTone) = when (cloudState.status) {
+                                    CloudSyncStatus.SYNCED -> "Synced" to StampTone.SEALED
+                                    CloudSyncStatus.SYNCING -> "Syncing" to StampTone.ACTIVE
+                                    CloudSyncStatus.ERROR -> "Retry" to StampTone.OVERDUE
+                                    CloudSyncStatus.IDLE -> "Ready" to StampTone.ACTIVE
+                                    CloudSyncStatus.SIGNED_OUT -> "Offline" to StampTone.NEUTRAL
+                                }
+                                LedgerStatusStamp(
+                                    label = stampLabel,
+                                    tone = stampTone,
+                                    modifier = Modifier.testTag("cloud_sync_status_stamp"),
+                                )
+                            }
+
+                            if (!cloudState.isSignedIn) {
+                                Text(
+                                    text = "Optionally sign in with Google to back up loans, borrowers, schedules, and receipt metadata to your private Firebase cloud. Local JSON backup stays available.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Button(
+                                    onClick = {
+                                        if (!isSigningIn) {
+                                            isSigningIn = true
+                                            scope.launch {
+                                                val result = CloudAuthManager.signInWithGoogle(context)
+                                                isSigningIn = false
+                                                onCloudSignInResult(result)
+                                            }
+                                        }
+                                    },
+                                    enabled = !isBusy && !isSigningIn,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("cloud_google_sign_in_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccountCircle,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(if (isSigningIn) "Signing in..." else "Sign in with Google")
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, ledgerColors.hairline),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        VaultSpecRow(
+                                            label = "Account",
+                                            value = cloudState.userEmail ?: "Google Account",
+                                            valueColor = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                        HorizontalDivider(color = ledgerColors.hairline)
+                                        VaultSpecRow(
+                                            label = "Last backup",
+                                            value = cloudState.lastSyncedAtMillis?.let { formatTimestampShort(it) } ?: "Not synced yet",
+                                            valueColor = if (cloudState.lastSyncedAtMillis != null) {
+                                                ledgerColors.sealedInk
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    }
+                                }
+
+                                SmartAlertToggleRow(
+                                    title = "Auto-sync to cloud",
+                                    subtitle = "Syncs changes automatically after edits",
+                                    checked = cloudState.autoSyncEnabled,
+                                    testTag = "toggle_cloud_auto_sync",
+                                    onCheckedChange = onToggleCloudAutoSync,
+                                )
+
+                                if (!cloudState.lastError.isNullOrBlank()) {
+                                    Text(
+                                        text = cloudState.lastError,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ledgerColors.overdueInk,
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Button(
+                                        onClick = onCloudBackupNow,
+                                        enabled = !isBusy && !isSyncing,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("cloud_backup_now_button"),
+                                    ) {
+                                        Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(if (isSyncing) "Syncing..." else "Backup Now")
+                                    }
+                                    OutlinedButton(
+                                        onClick = onPrepareCloudRestore,
+                                        enabled = !isBusy && !isSyncing,
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, ledgerColors.hairline),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("cloud_restore_button"),
+                                    ) {
+                                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Restore")
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Proof photos remain local on this device.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    )
+                                    TextButton(
+                                        onClick = onCloudSignOut,
+                                        enabled = !isBusy && !isSyncing,
+                                        modifier = Modifier.testTag("cloud_sign_out_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = ledgerColors.overdueInk,
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Sign out", color = ledgerColors.overdueInk)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. JSON Backup & Restore Card
+            item(key = "section_backup") {
+                StaggeredReveal(index = 2) {
                 SledgerCard(shape = RoundedCornerShape(20.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SledgerSectionLabel(
@@ -506,9 +711,9 @@ fun VaultSettingsScreen(
                 }
             }
 
-            // 3. Verdict Seal PIN Card
+            // 4. Verdict Seal PIN Card
             item(key = "section_security") {
-                StaggeredReveal(index = 2) {
+                StaggeredReveal(index = 3) {
                 SledgerCard(shape = RoundedCornerShape(20.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SledgerSectionLabel(
@@ -535,9 +740,9 @@ fun VaultSettingsScreen(
                 }
             }
 
-            // 4. Appearance & Local Spec Card
+            // 5. Appearance & Local Spec Card
             item(key = "section_appearance") {
-                StaggeredReveal(index = 3) {
+                StaggeredReveal(index = 4) {
                 SledgerCard(shape = RoundedCornerShape(20.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -575,7 +780,7 @@ fun VaultSettingsScreen(
                         }
                         HorizontalDivider(color = ledgerColors.hairline)
                         Text(
-                            text = "Local-Only SQLite · PHP (₱) · <1–6 Months · Zero Sign-In",
+                            text = "Offline-First SQLite · PHP (₱) · <1–6 Months · Optional Cloud Sync",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -584,6 +789,59 @@ fun VaultSettingsScreen(
                 }
             }
         }
+    }
+
+    // Cloud Restore Confirmation Dialog
+    val pendingCloudMeta = cloudState.pendingRestoreMeta
+    if (pendingCloudMeta != null) {
+        AlertDialog(
+            onDismissRequest = { if (!isBusy) onDismissCloudRestore() },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Restore from Cloud?", style = MaterialTheme.typography.headlineSmall) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Replace your local ledger with the cloud backup saved on ${formatTimestampShort(pendingCloudMeta.lastBackupAtMillis)}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, ledgerColors.hairline),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            VaultSpecRow("Loans", "${pendingCloudMeta.loanCount}", ledgerColors.activeInk)
+                            VaultSpecRow("Borrowers", "${pendingCloudMeta.borrowerCount}", MaterialTheme.colorScheme.onBackground)
+                            VaultSpecRow("Receipts", "${pendingCloudMeta.receiptCount} (no photos)", MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onConfirmCloudRestore,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("confirm_cloud_restore_button"),
+                ) {
+                    Text("Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismissCloudRestore,
+                    enabled = !isBusy,
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 
     // Passcode Confirmation Dialog before Restoring JSON Backup

@@ -1,0 +1,276 @@
+{
+  "entities": {
+    "SyncMeta": {
+      "title": "SyncMeta",
+      "description": "Cloud backup metadata summary for an authenticated Sledger user",
+      "type": "object",
+      "properties": {
+        "schemaVersion": { "type": "integer", "description": "Backup schema version" },
+        "borrowerCount": { "type": "integer", "description": "Total borrowers in latest backup" },
+        "loanCount": { "type": "integer", "description": "Total loans in latest backup" },
+        "installmentCount": { "type": "integer", "description": "Total installments in latest backup" },
+        "auditLogCount": { "type": "integer", "description": "Total audit logs in latest backup" },
+        "receiptCount": { "type": "integer", "description": "Total payment receipts in latest backup" },
+        "currencyCode": { "type": "string", "description": "ISO currency code (PHP)" },
+        "lastBackupAtMillis": { "type": "integer", "description": "Client timestamp of last backup in ms" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "schemaVersion",
+        "borrowerCount",
+        "loanCount",
+        "installmentCount",
+        "auditLogCount",
+        "receiptCount",
+        "currencyCode",
+        "lastBackupAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Borrower": {
+      "title": "Borrower",
+      "description": "Borrower profile record",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "notes": { "type": "string" },
+        "archived": { "type": "boolean" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "fullName",
+        "phoneNumber",
+        "notes",
+        "archived",
+        "createdAtMillis",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Loan": {
+      "title": "Loan",
+      "description": "Loan contract record with optional 2-source split funding",
+      "type": "object",
+      "properties": {
+        "borrowerId": { "type": "string" },
+        "borrowerName": { "type": "string" },
+        "principalCents": { "type": "integer" },
+        "interestType": { "type": "string" },
+        "interestRateBps": { "type": "integer" },
+        "durationMonths": { "type": "integer" },
+        "frequency": { "type": "string" },
+        "biMonthlyRule": { "type": "string" },
+        "disbursementDateIso": { "type": "string" },
+        "lateFeeType": { "type": "string" },
+        "lateFeeValue": { "type": "integer" },
+        "totalInterestCents": { "type": "integer" },
+        "totalPayableCents": { "type": "integer" },
+        "totalLateFeesCents": { "type": "integer" },
+        "totalPaidCents": { "type": "integer" },
+        "remainingBalanceCents": { "type": "integer" },
+        "installmentCount": { "type": "integer" },
+        "paidInstallmentCount": { "type": "integer" },
+        "nextDueDateIso": { "type": "string" },
+        "nextDueAmountCents": { "type": "integer" },
+        "status": { "type": "string" },
+        "locked": { "type": "boolean" },
+        "verdictType": { "type": "string" },
+        "finalSettlementCents": { "type": "integer" },
+        "signatureHash": { "type": "string" },
+        "verifiedAtMillis": { "type": "integer" },
+        "verdictNote": { "type": "string" },
+        "fundingSource": { "type": "string" },
+        "fundingSourceCustom": { "type": "string" },
+        "nativeInterestType": { "type": "string" },
+        "nativeInterestRateBps": { "type": "integer" },
+        "nativeInterestCents": { "type": "integer" },
+        "myInterestCents": { "type": "integer" },
+        "topUpSource": { "type": "string" },
+        "topUpSourceCustom": { "type": "string" },
+        "topUpPrincipalCents": { "type": "integer" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "borrowerId",
+        "borrowerName",
+        "principalCents",
+        "interestType",
+        "interestRateBps",
+        "durationMonths",
+        "frequency",
+        "biMonthlyRule",
+        "disbursementDateIso",
+        "lateFeeType",
+        "lateFeeValue",
+        "totalInterestCents",
+        "totalPayableCents",
+        "totalLateFeesCents",
+        "totalPaidCents",
+        "remainingBalanceCents",
+        "installmentCount",
+        "paidInstallmentCount",
+        "status",
+        "locked",
+        "fundingSource",
+        "nativeInterestType",
+        "nativeInterestRateBps",
+        "nativeInterestCents",
+        "myInterestCents",
+        "topUpPrincipalCents",
+        "createdAtMillis",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Installment": {
+      "title": "Installment",
+      "description": "Individual repayment schedule term",
+      "type": "object",
+      "properties": {
+        "loanId": { "type": "string" },
+        "sequenceNumber": { "type": "integer" },
+        "dueDateIso": { "type": "string" },
+        "expectedAmountCents": { "type": "integer" },
+        "lateFeeCents": { "type": "integer" },
+        "paidAmountCents": { "type": "integer" },
+        "status": { "type": "string" },
+        "paidAtMillis": { "type": "integer" },
+        "lastPaymentNote": { "type": "string" },
+        "locked": { "type": "boolean" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "loanId",
+        "sequenceNumber",
+        "dueDateIso",
+        "expectedAmountCents",
+        "lateFeeCents",
+        "paidAmountCents",
+        "status",
+        "locked",
+        "createdAtMillis",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable ledger action log entry",
+      "type": "object",
+      "properties": {
+        "loanId": { "type": "string" },
+        "borrowerName": { "type": "string" },
+        "installmentSequence": { "type": "integer" },
+        "actionType": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "summary": { "type": "string" },
+        "signatureHash": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "actionType",
+        "amountCents",
+        "summary",
+        "createdAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentReceipt": {
+      "title": "PaymentReceipt",
+      "description": "Payment receipt metadata record (proof photos remain local on device)",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string" },
+        "loanId": { "type": "string" },
+        "borrowerName": { "type": "string" },
+        "borrowerPhone": { "type": "string" },
+        "fundingSource": { "type": "string" },
+        "fundingSourceLabel": { "type": "string" },
+        "paymentMode": { "type": "string" },
+        "amountPaidCents": { "type": "integer" },
+        "remainingBalanceAfterCents": { "type": "integer" },
+        "totalDueWithFeesCents": { "type": "integer" },
+        "totalPaidAfterCents": { "type": "integer" },
+        "principalCents": { "type": "integer" },
+        "sourcePaybackCents": { "type": "integer" },
+        "myInterestCents": { "type": "integer" },
+        "lateFeeSnapshotCents": { "type": "integer" },
+        "coveredInstallmentsSummary": { "type": "string" },
+        "paidInstallmentsAfter": { "type": "integer" },
+        "totalInstallments": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": [
+        "receiptNumber",
+        "loanId",
+        "borrowerName",
+        "borrowerPhone",
+        "fundingSource",
+        "fundingSourceLabel",
+        "paymentMode",
+        "amountPaidCents",
+        "remainingBalanceAfterCents",
+        "totalDueWithFeesCents",
+        "totalPaidAfterCents",
+        "principalCents",
+        "sourcePaybackCents",
+        "myInterestCents",
+        "lateFeeSnapshotCents",
+        "coveredInstallmentsSummary",
+        "paidInstallmentsAfter",
+        "totalInstallments",
+        "note",
+        "createdAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/SyncMeta" },
+      "description": "Cloud sync metadata snapshot for the signed-in owner"
+    },
+    "/users/{userId}/borrowers/{borrowerId}": {
+      "schema": { "$ref": "#/entities/Borrower" },
+      "description": "Private borrower records owned by the signed-in user"
+    },
+    "/users/{userId}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/Loan" },
+      "description": "Private loan contracts owned by the signed-in user"
+    },
+    "/users/{userId}/installments/{installmentId}": {
+      "schema": { "$ref": "#/entities/Installment" },
+      "description": "Private installment schedule rows owned by the signed-in user"
+    },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Private ledger audit log entries owned by the signed-in user"
+    },
+    "/users/{userId}/receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/PaymentReceipt" },
+      "description": "Private payment receipt metadata owned by the signed-in user"
+    }
+  }
+}

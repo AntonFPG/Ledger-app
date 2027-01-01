@@ -20,7 +20,9 @@ import com.example.data.Loan
 import com.example.data.LoanStatus
 import com.example.data.PaymentReceipt
 import com.example.data.ReceiptExportEngine
+import com.example.domain.InterestType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -206,7 +208,7 @@ class ExampleRobolectricTest {
         )
         val decoded = LedgerBackupCodec.decode(json).getOrThrow()
 
-        assertEquals(4, decoded.schemaVersion)
+        assertEquals(5, decoded.schemaVersion)
         assertEquals(1, decoded.borrowers.size)
         assertEquals("Juan Dela Cruz", decoded.borrowers.first().fullName)
         assertEquals(2, decoded.loans.size)
@@ -229,6 +231,75 @@ class ExampleRobolectricTest {
         assertEquals("/tmp/proof_sample.jpg", decoded.receipts[0].proofImagePath)
 
         assertTrue(LedgerBackupCodec.decode("""{"format":"wrong"}""").isFailure)
+    }
+
+    @Test
+    fun `backup codec round trips split funding v5 and supports legacy v4`() {
+        val borrower = Borrower(id = "brw_split", fullName = "Juan Cruz")
+        val splitLoan = Loan(
+            id = "loan_split",
+            borrowerId = "brw_split",
+            borrowerName = "Juan Cruz",
+            principalCents = 1_000_000L,
+            disbursementDateIso = "2027-01-01",
+            totalInterestCents = 499_900L,
+            totalPayableCents = 1_499_900L,
+            remainingBalanceCents = 1_499_900L,
+            fundingSource = FundingSource.BILLEASE.name,
+            nativeInterestType = InterestType.FLAT_MONTHLY.name,
+            nativeInterestRateBps = 422,
+            nativeInterestCents = 189_900L,
+            myInterestCents = 310_000L,
+            topUpSource = FundingSource.MY_SAVINGS.name,
+            topUpPrincipalCents = 100_000L,
+        )
+        val encoded = LedgerBackupCodec.encode(
+            borrowers = listOf(borrower),
+            loans = listOf(splitLoan),
+            installments = emptyList(),
+            auditLogs = emptyList(),
+            receipts = emptyList(),
+        )
+        val decoded = LedgerBackupCodec.decode(encoded).getOrThrow()
+        assertEquals(5, decoded.schemaVersion)
+        assertEquals(FundingSource.MY_SAVINGS.name, decoded.loans.first().topUpSource)
+        assertEquals(100_000L, decoded.loans.first().topUpPrincipalCents)
+        assertEquals(900_000L, decoded.loans.first().primaryPrincipalCents)
+        assertEquals(1_089_900L, decoded.loans.first().sourcePaybackCents)
+
+        val legacyV4 = """
+            {
+              "format": "sledger_backup",
+              "schemaVersion": 4,
+              "exportedAtMillis": 1700000000000,
+              "borrowers": [],
+              "loans": [
+                {
+                  "id": "loan_old",
+                  "borrowerId": "brw_old",
+                  "borrowerName": "Old Borrower",
+                  "principalCents": 500000,
+                  "interestType": "FLAT_MONTHLY",
+                  "interestRateBps": 500,
+                  "durationMonths": 3,
+                  "frequency": "MONTHLY",
+                  "disbursementDateIso": "2026-10-01",
+                  "totalInterestCents": 75000,
+                  "totalPayableCents": 575000,
+                  "remainingBalanceCents": 575000,
+                  "installmentCount": 3,
+                  "status": "ACTIVE"
+                }
+              ],
+              "installments": [],
+              "auditLogs": []
+            }
+        """.trimIndent()
+        val oldDecoded = LedgerBackupCodec.decode(legacyV4).getOrThrow()
+        assertEquals(4, oldDecoded.schemaVersion)
+        assertNull(oldDecoded.loans.first().topUpSource)
+        assertEquals(0L, oldDecoded.loans.first().topUpPrincipalCents)
+        assertEquals(500_000L, oldDecoded.loans.first().primaryPrincipalCents)
     }
 
     @Test

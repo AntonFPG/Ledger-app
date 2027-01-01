@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AuditLog::class,
         PaymentReceipt::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class InkLedgerDatabase : RoomDatabase() {
@@ -90,6 +90,14 @@ abstract class InkLedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE loans ADD COLUMN topUpSource TEXT")
+                db.execSQL("ALTER TABLE loans ADD COLUMN topUpSourceCustom TEXT")
+                db.execSQL("ALTER TABLE loans ADD COLUMN topUpPrincipalCents INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var INSTANCE: InkLedgerDatabase? = null
 
@@ -100,7 +108,7 @@ abstract class InkLedgerDatabase : RoomDatabase() {
                     InkLedgerDatabase::class.java,
                     "inkledger_local.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

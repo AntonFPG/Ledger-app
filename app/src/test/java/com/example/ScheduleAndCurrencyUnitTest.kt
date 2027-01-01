@@ -386,4 +386,78 @@ class ScheduleAndCurrencyUnitTest {
         assertEquals(333_333L, splits[0].principalCents)
         assertEquals(333_334L, splits[2].principalCents)
     }
+
+    @Test
+    fun splitFundedBillEase9kPlusSavings1kMatchesUserScenario() {
+        // Loaner needs ₱10,000 for 5m Monthly: BillEase ₱9,000 @ 4.22%/mo + My Savings ₱1,000 top-up
+        // My Actual Interest on full ₱10,000 = 6.20%/mo -> ₱3,100.00
+        val schedule = ScheduleGenerator.generate(
+            principalCents = 1_000_000L,
+            interestType = InterestType.FLAT_MONTHLY,
+            interestRateBps = 620,
+            durationMonths = 5,
+            frequency = RepaymentFrequency.MONTHLY,
+            biMonthlyRule = BiMonthlyRule.NONE,
+            disbursementDate = LedgerDate(2027, 1, 1),
+            nativeInterestType = InterestType.FLAT_MONTHLY,
+            nativeInterestRateBps = 422,
+            topUpPrincipalCents = 100_000L,
+        )
+
+        assertTrue(schedule.isSplitFunded)
+        assertEquals(900_000L, schedule.primaryPrincipalCents)
+        assertEquals(100_000L, schedule.topUpPrincipalCents)
+        assertEquals(189_900L, schedule.nativeInterestCents)       // ₱9,000 × 4.22% × 5 = ₱1,899.00
+        assertEquals(1_089_900L, schedule.sourcePaybackCents)      // ₱10,899.00 due to BillEase
+        assertEquals(310_000L, schedule.myInterestCents)           // ₱10,000 × 6.20% × 5 = ₱3,100.00
+        assertEquals(410_000L, schedule.totalReturnToMeCents)      // ₱1,000 recoup + ₱3,100 net = ₱4,100.00
+        assertEquals(1_499_900L, schedule.totalPayableCents)       // ₱14,999.00 total borrower pays
+        assertEquals(schedule.totalPayableCents, schedule.installments.sumOf { it.expectedAmountCents })
+
+        val effectiveBps = ScheduleGenerator.effectiveNativeRateBps(
+            totalPrincipalCents = 1_000_000L,
+            nativeInterestCents = schedule.nativeInterestCents,
+            nativeInterestType = InterestType.FLAT_MONTHLY,
+            durationMonths = 5,
+            termDays = null,
+        )
+        assertEquals(380, effectiveBps) // 1899 / (10000 * 5) = 0.03798 -> 3.80%/mo blended
+
+        val firstSplit = ScheduleGenerator.splitForInstallment(
+            principalCents = 1_000_000L,
+            nativeInterestCents = schedule.nativeInterestCents,
+            myInterestCents = schedule.myInterestCents,
+            installmentCount = 5,
+            sequenceNumber = 1,
+            topUpPrincipalCents = 100_000L,
+        )
+        assertEquals(180_000L, firstSplit.primaryPrincipalCents)   // ₱1,800/mo
+        assertEquals(20_000L, firstSplit.topUpPrincipalCents)      // ₱200/mo recoup
+        assertEquals(37_980L, firstSplit.nativeInterestCents)      // ₱379.80/mo native
+        assertEquals(62_000L, firstSplit.myInterestCents)          // ₱620/mo net
+        assertEquals(217_980L, firstSplit.sourcePaybackCents)      // ₱2,179.80/mo due to BillEase
+        assertEquals(82_000L, firstSplit.totalReturnToMeCents)     // ₱820/mo back to me
+        assertEquals(299_980L, firstSplit.totalCents)              // ₱2,999.80/mo total
+    }
+
+    @Test
+    fun splitFundingAbsorbsCentavoRemaindersForUneven3TermLoan() {
+        val topUp = 100_000L // ₱1,000 / 3 -> 333.33, 333.33, 333.34
+        val principal = 1_000_000L
+        val splits = (1..3).map { seq ->
+            ScheduleGenerator.splitForInstallment(
+                principalCents = principal,
+                nativeInterestCents = 100_000L,
+                myInterestCents = 150_000L,
+                installmentCount = 3,
+                sequenceNumber = seq,
+                topUpPrincipalCents = topUp,
+            )
+        }
+        assertEquals(topUp, splits.sumOf { it.topUpPrincipalCents })
+        assertEquals(principal - topUp, splits.sumOf { it.primaryPrincipalCents })
+        assertEquals(principal, splits.sumOf { it.principalCents })
+        assertEquals(33_333L, splits[0].topUpPrincipalCents)
+        assertEquals(33_334L, splits[2].topUpPrincipalCents)
+    }
 }

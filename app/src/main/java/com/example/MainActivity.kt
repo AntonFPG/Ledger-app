@@ -191,13 +191,19 @@ private fun SledgerShell(
 ) {
     val homeState by mainViewModel.homeState.collectAsStateWithLifecycle()
     val alertPreferences by mainViewModel.alertPreferences.collectAsStateWithLifecycle()
+    val cloudState by mainViewModel.cloudState.collectAsStateWithLifecycle()
     val isBusy by mainViewModel.isBusy.collectAsStateWithLifecycle()
     val bannerMessage by mainViewModel.bannerMessage.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    LaunchedEffect(Unit) {
+        mainViewModel.attemptSilentCloudSignIn(context)
+    }
 
     LaunchedEffect(bannerMessage) {
         if (!bannerMessage.isNullOrBlank()) {
@@ -368,11 +374,19 @@ private fun SledgerShell(
                                         scheduledAlertCount = homeData.allScheduledAlerts.size,
                                         urgentAlertCount = homeData.urgentSevenDayAlerts.size,
                                         alertPreferences = alertPreferences,
+                                        cloudState = cloudState,
                                         isDarkTheme = isDarkTheme,
                                         isBusy = isBusy,
                                         onUpdateAlertPreferences = { mainViewModel.updateAlertPreferences(it) },
                                         onToggleDarkTheme = { mainViewModel.toggleDarkTheme(it) },
                                         onSendTestAlert = { mainViewModel.sendTestPaymentAlert() },
+                                        onCloudSignInResult = { mainViewModel.handleCloudSignInResult(it) },
+                                        onCloudSignOut = { mainViewModel.signOutCloud(context) },
+                                        onToggleCloudAutoSync = { mainViewModel.setCloudAutoSyncEnabled(it) },
+                                        onCloudBackupNow = { mainViewModel.backupToCloudNow() },
+                                        onPrepareCloudRestore = { mainViewModel.prepareCloudRestore() },
+                                        onConfirmCloudRestore = { mainViewModel.confirmCloudRestore() },
+                                        onDismissCloudRestore = { mainViewModel.dismissCloudRestore() },
                                         onExportBackupUri = { uri -> mainViewModel.exportBackupToUri(uri) },
                                         onReadBackupUri = { uri, cb -> mainViewModel.readAndValidateBackupUri(uri, cb) },
                                         onRestoreBackupWithPasscode = { pin, json, cb ->
@@ -406,7 +420,7 @@ private fun SledgerShell(
                                         borrowers = homeData.borrowers,
                                         isBusy = isBusy,
                                         onNavigateBack = { navController.popBackStack() },
-                                        onSubmitLoan = { existingBorrower, newName, newPhone, newNotes, principal, iType, rateBps, duration, freq, biRule, disbDate, feeType, feeVal, fundSource, customSource, nativeType, nativeRateBps, customDue ->
+                                        onSubmitLoan = { existingBorrower, newName, newPhone, newNotes, principal, iType, rateBps, duration, freq, biRule, disbDate, feeType, feeVal, fundSource, customSource, nativeType, nativeRateBps, customDue, topUpSrc, topUpCustom, topUpPrincipal ->
                                             mainViewModel.createLoan(
                                                 existingBorrower = existingBorrower,
                                                 newBorrowerName = newName,
@@ -426,6 +440,9 @@ private fun SledgerShell(
                                                 nativeInterestType = nativeType,
                                                 nativeInterestRateBps = nativeRateBps,
                                                 customDueDate = customDue,
+                                                topUpSource = topUpSrc,
+                                                topUpSourceCustom = topUpCustom,
+                                                topUpPrincipalCents = topUpPrincipal,
                                             ) { result ->
                                                 result.onSuccess { createdLoanId ->
                                                     navController.navigate("loan_detail/$createdLoanId") {

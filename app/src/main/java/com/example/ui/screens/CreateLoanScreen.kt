@@ -89,6 +89,7 @@ import com.example.domain.LedgerDate
 import com.example.domain.RepaymentFrequency
 import com.example.domain.ScheduleGenerator
 import com.example.ui.components.AnimatedPhpAmount
+import com.example.ui.components.SledgerAnimatedSwitch
 import com.example.ui.components.SledgerCard
 import com.example.ui.components.SledgerSectionLabel
 import com.example.ui.components.SledgerTonalIconButton
@@ -124,6 +125,9 @@ fun CreateLoanScreen(
         nativeInterestType: InterestType,
         nativeInterestRateBps: Int,
         customDueDate: LedgerDate?,
+        topUpSource: FundingSource?,
+        topUpSourceCustom: String,
+        topUpPrincipalCents: Long,
     ) -> Unit,
 ) {
     val ledgerColors = LocalLedgerColors.current
@@ -151,6 +155,10 @@ fun CreateLoanScreen(
     var lateFeeInput by rememberSaveable { mutableStateOf("") }
     var fundingSource by rememberSaveable { mutableStateOf(FundingSource.SHOPEE_SPAYLATER) }
     var customSourceInput by rememberSaveable { mutableStateOf("") }
+    var enableSplitFunding by rememberSaveable { mutableStateOf(false) }
+    var topUpSource by rememberSaveable { mutableStateOf(FundingSource.MY_SAVINGS) }
+    var topUpCustomSourceInput by rememberSaveable { mutableStateOf("") }
+    var topUpPrincipalInput by rememberSaveable { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val disbursementDate = remember(disbursementDateIso) {
@@ -166,6 +174,12 @@ fun CreateLoanScreen(
     val principalCents = remember(principalInput) {
         CurrencyFormatter.parsePesosToCentsOrNull(principalInput) ?: 0L
     }
+    val rawTopUpCents = remember(topUpPrincipalInput, enableSplitFunding) {
+        if (!enableSplitFunding) 0L
+        else CurrencyFormatter.parsePesosToCentsOrNull(topUpPrincipalInput) ?: 0L
+    }
+    val isTopUpAmountValid = !enableSplitFunding || (rawTopUpCents > 0L && rawTopUpCents < principalCents)
+    val effectiveTopUpCents = if (enableSplitFunding && isTopUpAmountValid) rawTopUpCents else 0L
     val nativeInterestRateBps = remember(nativeInterestRateInput, nativeInterestType) {
         if (nativeInterestType == InterestType.ZERO_INTEREST) 0
         else CurrencyFormatter.parsePercentToBpsOrNull(nativeInterestRateInput) ?: 0
@@ -189,12 +203,20 @@ fun CreateLoanScreen(
             fundingSource.displayLabel
         }
     }
+    val effectiveTopUpDisplayName = remember(topUpSource, topUpCustomSourceInput) {
+        if (topUpSource == FundingSource.OTHERS) {
+            topUpCustomSourceInput.trim().take(FundingSource.MAX_CUSTOM_LABEL_LENGTH).ifEmpty { topUpSource.displayLabel }
+        } else {
+            topUpSource.displayLabel
+        }
+    }
 
     val liveSchedule = remember(
         principalCents, interestType, interestRateBps,
         nativeInterestType, nativeInterestRateBps,
         isShortTerm, durationMonths, frequency, biMonthlyRule,
         disbursementDate, customDueDate, isShortTermRangeValid,
+        effectiveTopUpCents,
     ) {
         if (principalCents <= 0L) {
             null
@@ -211,6 +233,7 @@ fun CreateLoanScreen(
                 nativeInterestType = nativeInterestType,
                 nativeInterestRateBps = nativeInterestRateBps,
                 customDueDate = customDueDate,
+                topUpPrincipalCents = effectiveTopUpCents,
             )
         } else {
             ScheduleGenerator.generate(
@@ -223,6 +246,21 @@ fun CreateLoanScreen(
                 disbursementDate = disbursementDate,
                 nativeInterestType = nativeInterestType,
                 nativeInterestRateBps = nativeInterestRateBps,
+                topUpPrincipalCents = effectiveTopUpCents,
+            )
+        }
+    }
+
+    val blendedNativeRateBps = remember(liveSchedule, nativeInterestType, isShortTerm, durationMonths, shortTermDays) {
+        if (liveSchedule == null || !liveSchedule.isSplitFunded || liveSchedule.nativeInterestCents <= 0L) {
+            0
+        } else {
+            ScheduleGenerator.effectiveNativeRateBps(
+                totalPrincipalCents = liveSchedule.principalCents,
+                nativeInterestCents = liveSchedule.nativeInterestCents,
+                nativeInterestType = nativeInterestType,
+                durationMonths = if (isShortTerm) 0 else durationMonths,
+                termDays = if (isShortTerm) shortTermDays.toInt().takeIf { it > 0 } else null,
             )
         }
     }
@@ -443,6 +481,144 @@ fun CreateLoanScreen(
                                     .testTag("loan_principal_input"),
                             )
 
+                            // Optional 2-Source Split Funding Toggle & Top-Up Controls
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        enableSplitFunding = !enableSplitFunding
+                                        validationError = null
+                                    }
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(end = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = "Split from 2nd source",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                    Text(
+                                        text = "Add top-up cash & recoup separately",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                SledgerAnimatedSwitch(
+                                    checked = enableSplitFunding,
+                                    onCheckedChange = { checked ->
+                                        enableSplitFunding = checked
+                                        validationError = null
+                                    },
+                                    modifier = Modifier.testTag("toggle_split_funding"),
+                                )
+                            }
+
+                            AnimatedVisibility(
+                                visible = enableSplitFunding,
+                                enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                                exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                            ) {
+                                val topUpTint = fundingSourceColor(topUpSource)
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, topUpTint.copy(alpha = 0.35f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            text = "TOP-UP SOURCE (RECOUPED TO YOU)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = topUpTint,
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            FundingSource.entries.forEach { src ->
+                                                val srcTint = fundingSourceColor(src)
+                                                FilterChip(
+                                                    selected = topUpSource == src,
+                                                    onClick = {
+                                                        topUpSource = src
+                                                        validationError = null
+                                                    },
+                                                    leadingIcon = {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(8.dp)
+                                                                .clip(CircleShape)
+                                                                .background(srcTint),
+                                                        )
+                                                    },
+                                                    label = { Text(src.shortLabel) },
+                                                    shape = chipShape,
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = srcTint.copy(alpha = 0.20f),
+                                                        selectedLabelColor = srcTint,
+                                                    ),
+                                                    modifier = Modifier.testTag("topup_source_${src.name.lowercase()}"),
+                                                )
+                                            }
+                                        }
+                                        AnimatedVisibility(
+                                            visible = topUpSource == FundingSource.OTHERS,
+                                            enter = expandVertically(tween(180)) + fadeIn(tween(160)),
+                                            exit = shrinkVertically(tween(140)) + fadeOut(tween(120)),
+                                        ) {
+                                            OutlinedTextField(
+                                                value = topUpCustomSourceInput,
+                                                onValueChange = { incoming ->
+                                                    topUpCustomSourceInput = incoming.take(FundingSource.MAX_CUSTOM_LABEL_LENGTH)
+                                                    validationError = null
+                                                },
+                                                label = { Text("Specify top-up source") },
+                                                placeholder = { Text("e.g. Emergency Fund") },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("topup_source_custom_input"),
+                                            )
+                                        }
+                                        OutlinedTextField(
+                                            value = topUpPrincipalInput,
+                                            onValueChange = { topUpPrincipalInput = it; validationError = null },
+                                            label = { Text("Top-up amount (PHP)") },
+                                            placeholder = { Text("e.g. 1000") },
+                                            prefix = { Text("₱ ", style = MonoFigureSmall) },
+                                            isError = topUpPrincipalInput.isNotBlank() && !isTopUpAmountValid,
+                                            supportingText = {
+                                                if (topUpPrincipalInput.isNotBlank() && !isTopUpAmountValid) {
+                                                    Text("Must be more than ₱0 and less than principal")
+                                                } else if (effectiveTopUpCents > 0L) {
+                                                    val primaryShare = principalCents - effectiveTopUpCents
+                                                    Text(
+                                                        "Primary ($effectiveSourceDisplayName): ${CurrencyFormatter.formatPhp(primaryShare)} · Top-up ($effectiveTopUpDisplayName): ${CurrencyFormatter.formatPhp(effectiveTopUpCents)}"
+                                                    )
+                                                }
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("topup_amount_input"),
+                                        )
+                                    }
+                                }
+                            }
+
                             HorizontalDivider(color = ledgerColors.hairline)
 
                             // Money Source Native Interest (Percentage rate only)
@@ -514,7 +690,23 @@ fun CreateLoanScreen(
                                                 }
                                             )
                                         },
-                                        placeholder = { Text("e.g. 3.95") },
+                                        placeholder = { Text("e.g. 4.22") },
+                                        supportingText = if (liveSchedule != null && liveSchedule.isSplitFunded) {
+                                            {
+                                                val periodUnit = when (nativeInterestType) {
+                                                    InterestType.FLAT_BI_MONTHLY -> "/bi-mo"
+                                                    InterestType.FLAT_MONTHLY -> "/mo"
+                                                    else -> " total"
+                                                }
+                                                val helper = buildString {
+                                                    append("On ${CurrencyFormatter.formatPhp(liveSchedule.primaryPrincipalCents)} $effectiveSourceDisplayName only")
+                                                    if (blendedNativeRateBps > 0) {
+                                                        append(" · Effective ${CurrencyFormatter.formatRateBps(blendedNativeRateBps)}$periodUnit on ${CurrencyFormatter.formatPhp(liveSchedule.principalCents)}")
+                                                    }
+                                                }
+                                                Text(helper)
+                                            }
+                                        } else null,
                                         suffix = { Text("%", style = MonoFigureSmall) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
@@ -980,37 +1172,41 @@ fun CreateLoanScreen(
 
                                         HorizontalDivider(color = ledgerColors.hairline)
 
+                                        val sourceTint = fundingSourceColor(fundingSource)
+                                        val topUpTint = fundingSourceColor(topUpSource)
+                                        val previewCount = liveSchedule.installmentCount.coerceAtLeast(1)
+                                        val isMultiTerm = previewCount > 1 && !isShortTerm
+                                        val isBiMonthly = isMultiTerm && frequency == RepaymentFrequency.BI_MONTHLY && durationMonths > 0
+                                        val termSuffix = when {
+                                            !isMultiTerm -> ""
+                                            frequency == RepaymentFrequency.MONTHLY -> "/mo"
+                                            else -> "/term"
+                                        }
+                                        val perTermSplit = ScheduleGenerator.splitForInstallment(
+                                            principalCents = liveSchedule.principalCents,
+                                            nativeInterestCents = liveSchedule.nativeInterestCents,
+                                            myInterestCents = liveSchedule.myInterestCents,
+                                            installmentCount = previewCount,
+                                            sequenceNumber = 1,
+                                            topUpPrincipalCents = liveSchedule.topUpPrincipalCents,
+                                        )
+                                        val perMonthSplit = if (isBiMonthly) {
+                                            ScheduleGenerator.splitForInstallment(
+                                                principalCents = liveSchedule.principalCents,
+                                                nativeInterestCents = liveSchedule.nativeInterestCents,
+                                                myInterestCents = liveSchedule.myInterestCents,
+                                                installmentCount = durationMonths,
+                                                sequenceNumber = 1,
+                                                topUpPrincipalCents = liveSchedule.topUpPrincipalCents,
+                                            )
+                                        } else {
+                                            null
+                                        }
+
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
-                                            val sourceTint = fundingSourceColor(fundingSource)
-                                            val previewCount = liveSchedule.installmentCount.coerceAtLeast(1)
-                                            val isMultiTerm = previewCount > 1 && !isShortTerm
-                                            val isBiMonthly = isMultiTerm && frequency == RepaymentFrequency.BI_MONTHLY && durationMonths > 0
-                                            val termSuffix = when {
-                                                !isMultiTerm -> ""
-                                                frequency == RepaymentFrequency.MONTHLY -> "/mo"
-                                                else -> "/term"
-                                            }
-                                            val perTermSplit = ScheduleGenerator.splitForInstallment(
-                                                principalCents = liveSchedule.principalCents,
-                                                nativeInterestCents = liveSchedule.nativeInterestCents,
-                                                myInterestCents = liveSchedule.myInterestCents,
-                                                installmentCount = previewCount,
-                                                sequenceNumber = 1,
-                                            )
-                                            val perMonthSplit = if (isBiMonthly) {
-                                                ScheduleGenerator.splitForInstallment(
-                                                    principalCents = liveSchedule.principalCents,
-                                                    nativeInterestCents = liveSchedule.nativeInterestCents,
-                                                    myInterestCents = liveSchedule.myInterestCents,
-                                                    installmentCount = durationMonths,
-                                                    sequenceNumber = 1,
-                                                )
-                                            } else {
-                                                null
-                                            }
                                             Column(
                                                 modifier = Modifier.weight(1f),
                                                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1049,6 +1245,14 @@ fun CreateLoanScreen(
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
                                                 }
+                                                if (blendedNativeRateBps > 0) {
+                                                    val unit = if (nativeInterestType == InterestType.FLAT_BI_MONTHLY) "/bi-mo" else "/mo"
+                                                    Text(
+                                                        text = "Eff. ${CurrencyFormatter.formatRateBps(blendedNativeRateBps)}$unit on total",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = sourceTint.copy(alpha = 0.78f),
+                                                    )
+                                                }
                                             }
                                             Column(
                                                 modifier = Modifier.weight(1f),
@@ -1081,10 +1285,76 @@ fun CreateLoanScreen(
                                                 )
                                             }
                                         }
+
+                                        if (liveSchedule.isSplitFunded) {
+                                            HorizontalDivider(color = ledgerColors.hairline)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "RECOUP · $effectiveTopUpDisplayName".uppercase(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = topUpTint,
+                                                        maxLines = 1,
+                                                    )
+                                                    AnimatedPhpAmount(
+                                                        amountCents = liveSchedule.topUpPrincipalCents,
+                                                        style = MonoFigureSmall,
+                                                        color = topUpTint,
+                                                    )
+                                                    if (isMultiTerm) {
+                                                        Text(
+                                                            text = buildString {
+                                                                append("${CurrencyFormatter.formatPhp(perTermSplit.topUpPrincipalCents)}$termSuffix")
+                                                                if (perMonthSplit != null) {
+                                                                    append(" · ${CurrencyFormatter.formatPhp(perMonthSplit.topUpPrincipalCents)}/mo")
+                                                                }
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = topUpTint.copy(alpha = 0.85f),
+                                                        )
+                                                    }
+                                                }
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "TOTAL BACK TO ME",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = ledgerColors.sealedInk,
+                                                        maxLines = 1,
+                                                    )
+                                                    AnimatedPhpAmount(
+                                                        amountCents = liveSchedule.totalReturnToMeCents,
+                                                        style = MonoFigureSmall,
+                                                        color = ledgerColors.sealedInk,
+                                                    )
+                                                    if (isMultiTerm) {
+                                                        Text(
+                                                            text = buildString {
+                                                                append("${CurrencyFormatter.formatPhp(perTermSplit.totalReturnToMeCents)}$termSuffix")
+                                                                if (perMonthSplit != null) {
+                                                                    append(" · ${CurrencyFormatter.formatPhp(perMonthSplit.totalReturnToMeCents)}/mo")
+                                                                }
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = ledgerColors.sealedInk.copy(alpha = 0.85f),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
                                 val sourceTintPreview = fundingSourceColor(fundingSource)
+                                val topUpTintPreview = fundingSourceColor(topUpSource)
                                 liveSchedule.installments.forEachIndexed { idx, draft ->
                                     if (idx > 0) {
                                         HorizontalDivider(color = ledgerColors.hairline)
@@ -1095,6 +1365,7 @@ fun CreateLoanScreen(
                                         myInterestCents = liveSchedule.myInterestCents,
                                         installmentCount = liveSchedule.installmentCount,
                                         sequenceNumber = draft.sequenceNumber,
+                                        topUpPrincipalCents = liveSchedule.topUpPrincipalCents,
                                     )
                                     Column(
                                         modifier = Modifier
@@ -1118,10 +1389,10 @@ fun CreateLoanScreen(
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
                                         }
-                                        if (draftSplit.nativeInterestCents > 0L || draftSplit.myInterestCents > 0L) {
-                                            Row(
+                                        if (draftSplit.nativeInterestCents > 0L || draftSplit.myInterestCents > 0L || draftSplit.isSplitFunded) {
+                                            FlowRow(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
                                             ) {
                                                 if (draftSplit.nativeInterestCents > 0L) {
                                                     Text(
@@ -1131,9 +1402,16 @@ fun CreateLoanScreen(
                                                     )
                                                 } else {
                                                     Text(
-                                                        text = "Prin ${CurrencyFormatter.formatPhp(draftSplit.principalCents)}",
+                                                        text = "Prin ${CurrencyFormatter.formatPhp(draftSplit.primaryPrincipalCents)}",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                    )
+                                                }
+                                                if (draftSplit.isSplitFunded) {
+                                                    Text(
+                                                        text = "Recoup ${CurrencyFormatter.formatPhp(draftSplit.topUpPrincipalCents)}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = topUpTintPreview,
                                                     )
                                                 }
                                                 if (draftSplit.myInterestCents > 0L) {
@@ -1193,8 +1471,12 @@ fun CreateLoanScreen(
                                         validationError = "Select or add a borrower."
                                     fundingSource == FundingSource.OTHERS && customSourceInput.trim().isEmpty() ->
                                         validationError = "Specify the funding source (max 20 characters)."
+                                    enableSplitFunding && topUpSource == FundingSource.OTHERS && topUpCustomSourceInput.trim().isEmpty() ->
+                                        validationError = "Specify the top-up funding source (max 20 characters)."
                                     principalCents <= 0L ->
                                         validationError = "Enter a valid principal amount."
+                                    enableSplitFunding && !isTopUpAmountValid ->
+                                        validationError = "Top-up amount must be greater than ₱0 and less than total principal."
                                     isShortTerm && !isShortTermRangeValid ->
                                         validationError = "Due date must be 1 to 30 days after the start date."
                                     else -> {
@@ -1218,11 +1500,14 @@ fun CreateLoanScreen(
                                             nativeInterestType,
                                             nativeInterestRateBps,
                                             if (isShortTerm) customDueDate else null,
+                                            if (enableSplitFunding) topUpSource else null,
+                                            if (enableSplitFunding) topUpCustomSourceInput.trim().take(FundingSource.MAX_CUSTOM_LABEL_LENGTH) else "",
+                                            if (enableSplitFunding) effectiveTopUpCents else 0L,
                                         )
                                     }
                                 }
                             },
-                            enabled = !isBusy && liveSchedule != null,
+                            enabled = !isBusy && liveSchedule != null && (!enableSplitFunding || isTopUpAmountValid),
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,

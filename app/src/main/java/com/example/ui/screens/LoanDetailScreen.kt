@@ -866,14 +866,32 @@ private fun UnifiedLoanSummaryCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Source", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        FundingSourceTag(
-                            source = loan.parsedFundingSource,
-                            label = loan.fundingSourceLabel,
+                        Text(
+                            if (loan.isSplitFunded) "Sources" else "Source",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FundingSourceTag(
+                                source = loan.parsedFundingSource,
+                                label = loan.fundingSourceLabel,
+                            )
+                            val topUpSrc = loan.parsedTopUpSource
+                            val topUpLbl = loan.topUpSourceShortLabel
+                            if (loan.isSplitFunded && topUpSrc != null && topUpLbl != null) {
+                                FundingSourceTag(
+                                    source = topUpSrc,
+                                    label = "+$topUpLbl",
+                                )
+                            }
+                        }
                     }
                     HorizontalDivider(color = ledgerColors.hairline)
                     val sourceAccent = fundingSourceColor(loan.parsedFundingSource)
+                    val topUpAccent = loan.parsedTopUpSource?.let { fundingSourceColor(it) } ?: ledgerColors.activeInk
                     val termCount = loan.installmentCount.coerceAtLeast(1)
                     val isMultiTerm = termCount > 1 && !loan.isShortTerm
                     val isBiMonthly = isMultiTerm && loan.parsedFrequency == RepaymentFrequency.BI_MONTHLY && loan.durationMonths > 0
@@ -882,16 +900,30 @@ private fun UnifiedLoanSummaryCard(
                         loan.parsedFrequency == RepaymentFrequency.MONTHLY -> "/mo"
                         else -> "/term"
                     }
-                    val perTerm = remember(loan.principalCents, loan.nativeInterestCents, loan.effectiveMyInterestCents, termCount) {
+                    val perTerm = remember(
+                        loan.principalCents,
+                        loan.nativeInterestCents,
+                        loan.effectiveMyInterestCents,
+                        loan.topUpPrincipalCents,
+                        termCount,
+                    ) {
                         ScheduleGenerator.splitForInstallment(
                             principalCents = loan.principalCents,
                             nativeInterestCents = loan.nativeInterestCents,
                             myInterestCents = loan.effectiveMyInterestCents,
                             installmentCount = termCount,
                             sequenceNumber = 1,
+                            topUpPrincipalCents = loan.topUpPrincipalCents,
                         )
                     }
-                    val perMonth = remember(loan.principalCents, loan.nativeInterestCents, loan.effectiveMyInterestCents, loan.durationMonths, isBiMonthly) {
+                    val perMonth = remember(
+                        loan.principalCents,
+                        loan.nativeInterestCents,
+                        loan.effectiveMyInterestCents,
+                        loan.topUpPrincipalCents,
+                        loan.durationMonths,
+                        isBiMonthly,
+                    ) {
                         if (isBiMonthly) {
                             ScheduleGenerator.splitForInstallment(
                                 principalCents = loan.principalCents,
@@ -899,6 +931,7 @@ private fun UnifiedLoanSummaryCard(
                                 myInterestCents = loan.effectiveMyInterestCents,
                                 installmentCount = loan.durationMonths,
                                 sequenceNumber = 1,
+                                topUpPrincipalCents = loan.topUpPrincipalCents,
                             )
                         } else {
                             null
@@ -908,7 +941,11 @@ private fun UnifiedLoanSummaryCard(
                     DetailPairRow(
                         label = "Principal",
                         value = CurrencyFormatter.formatPhp(loan.principalCents),
-                        subLabel = perMonth?.let { "${CurrencyFormatter.formatPhp(it.principalCents)}/mo" },
+                        subLabel = if (loan.isSplitFunded) {
+                            "${loan.fundingSourceLabel} ${CurrencyFormatter.formatPhp(loan.primaryPrincipalCents)} + ${loan.topUpSourceShortLabel ?: "Top-up"} ${CurrencyFormatter.formatPhp(loan.topUpPrincipalCents)}"
+                        } else {
+                            perMonth?.let { "${CurrencyFormatter.formatPhp(it.principalCents)}/mo" }
+                        },
                         subValue = if (isMultiTerm) "${CurrencyFormatter.formatPhp(perTerm.principalCents)}$termSuffix" else null,
                     )
                     if (loan.nativeInterestCents > 0L) {
@@ -917,11 +954,21 @@ private fun UnifiedLoanSummaryCard(
                             InterestType.FLAT_MONTHLY -> "/mo"
                             else -> ""
                         }
+                        val blendedBps = loan.effectiveBlendedNativeRateBps
+                        val nativeSubLabel = buildString {
+                            if (loan.isSplitFunded && blendedBps > 0) {
+                                append("Eff. ${CurrencyFormatter.formatRateBps(blendedBps)}$nativePeriod on total")
+                            }
+                            if (perMonth != null) {
+                                if (isNotEmpty()) append(" · ")
+                                append("${CurrencyFormatter.formatPhp(perMonth.nativeInterestCents)}/mo")
+                            }
+                        }.ifBlank { null }
                         DetailPairRow(
                             label = "Source Native (${CurrencyFormatter.formatRateBps(loan.nativeInterestRateBps)}$nativePeriod)",
                             value = CurrencyFormatter.formatPhp(loan.nativeInterestCents),
                             valueColor = sourceAccent,
-                            subLabel = perMonth?.let { "${CurrencyFormatter.formatPhp(it.nativeInterestCents)}/mo" },
+                            subLabel = nativeSubLabel,
                             subValue = if (isMultiTerm) "${CurrencyFormatter.formatPhp(perTerm.nativeInterestCents)}$termSuffix" else null,
                         )
                     }
@@ -932,6 +979,15 @@ private fun UnifiedLoanSummaryCard(
                         subLabel = perMonth?.let { "${CurrencyFormatter.formatPhp(it.sourcePaybackCents)}/mo" },
                         subValue = if (isMultiTerm) "${CurrencyFormatter.formatPhp(perTerm.sourcePaybackCents)}$termSuffix" else null,
                     )
+                    if (loan.isSplitFunded) {
+                        DetailPairRow(
+                            label = "Top-Up Recoup (${loan.topUpSourceLabel ?: "Top-up"})",
+                            value = CurrencyFormatter.formatPhp(loan.topUpPrincipalCents),
+                            valueColor = topUpAccent,
+                            subLabel = perMonth?.let { "${CurrencyFormatter.formatPhp(it.topUpPrincipalCents)}/mo" },
+                            subValue = if (isMultiTerm) "${CurrencyFormatter.formatPhp(perTerm.topUpPrincipalCents)}$termSuffix" else null,
+                        )
+                    }
                     val myPeriod = when (loan.parsedInterestType) {
                         InterestType.FLAT_BI_MONTHLY -> "/bi-mo"
                         InterestType.FLAT_MONTHLY -> "/mo"
@@ -949,6 +1005,16 @@ private fun UnifiedLoanSummaryCard(
                             "${CurrencyFormatter.formatPhp(perTerm.myInterestCents)}$termSuffix"
                         } else null,
                     )
+                    if (loan.isSplitFunded) {
+                        HorizontalDivider(color = ledgerColors.hairline)
+                        DetailPairRow(
+                            label = "Total Back to Me (Recoup + Net)",
+                            value = CurrencyFormatter.formatPhp(loan.totalReturnToMeCents),
+                            valueColor = ledgerColors.sealedInk,
+                            subLabel = perMonth?.let { "${CurrencyFormatter.formatPhp(it.totalReturnToMeCents)}/mo" },
+                            subValue = if (isMultiTerm) "${CurrencyFormatter.formatPhp(perTerm.totalReturnToMeCents)}$termSuffix" else null,
+                        )
+                    }
                     if (loan.totalLateFeesCents > 0L) {
                         DetailPairRow(
                             label = "Late Fees",
@@ -1086,13 +1152,22 @@ private fun FlatInstallmentRow(
 ) {
     val ledgerColors = LocalLedgerColors.current
     val sourceAccent = fundingSourceColor(loan.parsedFundingSource)
-    val split = remember(loan.principalCents, loan.nativeInterestCents, loan.effectiveMyInterestCents, installmentCount, installment.sequenceNumber) {
+    val topUpAccent = loan.parsedTopUpSource?.let { fundingSourceColor(it) } ?: ledgerColors.activeInk
+    val split = remember(
+        loan.principalCents,
+        loan.nativeInterestCents,
+        loan.effectiveMyInterestCents,
+        loan.topUpPrincipalCents,
+        installmentCount,
+        installment.sequenceNumber,
+    ) {
         ScheduleGenerator.splitForInstallment(
             principalCents = loan.principalCents,
             nativeInterestCents = loan.nativeInterestCents,
             myInterestCents = loan.effectiveMyInterestCents,
             installmentCount = installmentCount,
             sequenceNumber = installment.sequenceNumber,
+            topUpPrincipalCents = loan.topUpPrincipalCents,
         )
     }
     val isOverdue = installment.isOverdueOn(today)
@@ -1185,7 +1260,7 @@ private fun FlatInstallmentRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = secondaryColor,
             )
-            if (split.nativeInterestCents > 0L || split.myInterestCents > 0L) {
+            if (split.nativeInterestCents > 0L || split.myInterestCents > 0L || split.isSplitFunded) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1199,9 +1274,17 @@ private fun FlatInstallmentRow(
                         )
                     } else {
                         Text(
-                            text = "Prin ${CurrencyFormatter.formatPhp(split.principalCents)}",
+                            text = "Prin ${CurrencyFormatter.formatPhp(split.primaryPrincipalCents)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                            maxLines = 1,
+                        )
+                    }
+                    if (split.isSplitFunded) {
+                        Text(
+                            text = "Recoup ${CurrencyFormatter.formatPhp(split.topUpPrincipalCents)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = topUpAccent,
                             maxLines = 1,
                         )
                     }

@@ -59,19 +59,42 @@ data class GeneratedLoanSchedule(
     val totalPayableCents: Long,
     val installmentCount: Int,
     val installments: List<ScheduledInstallmentDraft>,
+    val topUpPrincipalCents: Long = 0L,
 ) {
-    /** Principal + Money Source Native Interest to be paid back to the funding source. */
+    val primaryPrincipalCents: Long
+        get() = (principalCents - topUpPrincipalCents).coerceAtLeast(0L)
+
+    val isSplitFunded: Boolean
+        get() = topUpPrincipalCents > 0L
+
+    /** Primary principal + source native interest to be paid back to the primary funding source. */
     val sourcePaybackCents: Long
-        get() = principalCents + nativeInterestCents
+        get() = primaryPrincipalCents + nativeInterestCents
+
+    /** Top-up principal recoup + personal interest income coming back to the lender. */
+    val totalReturnToMeCents: Long
+        get() = topUpPrincipalCents + myInterestCents
 }
 
 data class InstallmentSplit(
     val principalCents: Long,
     val nativeInterestCents: Long,
     val myInterestCents: Long,
+    val topUpPrincipalCents: Long = 0L,
 ) {
+    val primaryPrincipalCents: Long
+        get() = (principalCents - topUpPrincipalCents).coerceAtLeast(0L)
+
+    val isSplitFunded: Boolean
+        get() = topUpPrincipalCents > 0L
+
+    /** Amount owed back to the primary funding source for this term. */
     val sourcePaybackCents: Long
-        get() = principalCents + nativeInterestCents
+        get() = primaryPrincipalCents + nativeInterestCents
+
+    /** Top-up principal recoup + lender net income coming back to the lender for this term. */
+    val totalReturnToMeCents: Long
+        get() = topUpPrincipalCents + myInterestCents
 
     val totalCents: Long
         get() = principalCents + nativeInterestCents + myInterestCents
@@ -80,8 +103,8 @@ data class InstallmentSplit(
 /**
  * Deterministic <1-month (1–30 day custom date range) and 1-to-6-month repayment schedule generator
  * supporting One-Time custom range, Monthly (1x/mo), and Bi-Monthly (2x/mo) terms with exact
- * centavo allocation, short-month date safety, and differentiated Money Source Native Interest
- * vs. My Actual Interest income.
+ * centavo allocation, optional 2-source split funding (primary + top-up recoup), short-month date
+ * safety, and differentiated Money Source Native Interest vs. My Actual Interest income.
  */
 object ScheduleGenerator {
 
@@ -110,6 +133,43 @@ object ScheduleGenerator {
         }
     }
 
+    /**
+     * Computes the effective blended native rate (in basis points, e.g. 380 = 3.80%) across the
+     * full borrower [totalPrincipalCents] when native interest is charged only on the primary
+     * source portion.
+     */
+    fun effectiveNativeRateBps(
+        totalPrincipalCents: Long,
+        nativeInterestCents: Long,
+        nativeInterestType: InterestType,
+        durationMonths: Int,
+        termDays: Int? = null,
+    ): Int {
+        if (totalPrincipalCents <= 0L || nativeInterestCents <= 0L || nativeInterestType == InterestType.ZERO_INTEREST) {
+            return 0
+        }
+        val num = nativeInterestCents * 10_000L
+        val bpsLong = when (nativeInterestType) {
+            InterestType.ZERO_INTEREST -> 0L
+            InterestType.FLAT_TOTAL -> (num + totalPrincipalCents / 2L) / totalPrincipalCents
+            InterestType.FLAT_MONTHLY -> if (durationMonths == 0 && termDays != null && termDays > 0) {
+                val denom = totalPrincipalCents * termDays.toLong()
+                (nativeInterestCents * 300_000L + denom / 2L) / denom
+            } else {
+                val denom = totalPrincipalCents * durationMonths.coerceAtLeast(1).toLong()
+                (num + denom / 2L) / denom
+            }
+            InterestType.FLAT_BI_MONTHLY -> if (durationMonths == 0 && termDays != null && termDays > 0) {
+                val denom = totalPrincipalCents * termDays.toLong()
+                (nativeInterestCents * 150_000L + denom / 2L) / denom
+            } else {
+                val denom = totalPrincipalCents * (durationMonths.coerceAtLeast(1).toLong() * 2L)
+                (num + denom / 2L) / denom
+            }
+        }
+        return bpsLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+    }
+
     fun generate(
         principalCents: Long,
         interestType: InterestType,
@@ -121,10 +181,16 @@ object ScheduleGenerator {
         nativeInterestType: InterestType = InterestType.ZERO_INTEREST,
         nativeInterestRateBps: Int = 0,
         customDueDate: LedgerDate? = null,
+        topUpPrincipalCents: Long = 0L,
     ): GeneratedLoanSchedule {
         require(principalCents > 0L) { "Principal must be greater than zero" }
+        require(topUpPrincipalCents in 0L until principalCents) {
+            "Top-up amount must be non-negative and less than total principal"
+        }
         require(interestRateBps >= 0) { "Interest rate cannot be negative" }
         require(nativeInterestRateBps >= 0) { "Native interest rate cannot be negative" }
+
+        val primaryPrincipalCents = principalCents - topUpPrincipalCents
 
         val isShortTerm = durationMonths == 0 || frequency == RepaymentFrequency.ONE_TIME
         if (isShortTerm) {
@@ -136,7 +202,7 @@ object ScheduleGenerator {
             }
             val termDays = termDaysLong.toInt()
             val nativeInterestCents = calculateInterestCents(
-                principalCents = principalCents,
+                principalCents = primaryPrincipalCents,
                 interestType = nativeInterestType,
                 interestRateBps = nativeInterestRateBps,
                 durationMonths = 0,
@@ -165,13 +231,14 @@ object ScheduleGenerator {
                         expectedAmountCents = totalPayableCents,
                     )
                 ),
+                topUpPrincipalCents = topUpPrincipalCents,
             )
         }
 
         require(durationMonths in 1..6) { "Duration must be between 1 and 6 months" }
 
         val nativeInterestCents = calculateInterestCents(
-            principalCents = principalCents,
+            principalCents = primaryPrincipalCents,
             interestType = nativeInterestType,
             interestRateBps = nativeInterestRateBps,
             durationMonths = durationMonths,
@@ -228,13 +295,14 @@ object ScheduleGenerator {
             totalPayableCents = totalPayableCents,
             installmentCount = installmentCount,
             installments = drafts,
+            topUpPrincipalCents = topUpPrincipalCents,
         )
     }
 
     /**
-     * Splits principal, source native interest, and lender net income across [installmentCount]
-     * terms with exact centavo allocation. Any rounding remainder is absorbed into the final term
-     * so the sum across all installments equals the exact loan totals.
+     * Splits primary principal, top-up principal recoup, source native interest, and lender net
+     * income across [installmentCount] terms with exact centavo allocation. Any rounding remainder
+     * is absorbed into the final term so the sum across all installments equals the exact loan totals.
      */
     fun splitForInstallment(
         principalCents: Long,
@@ -242,17 +310,23 @@ object ScheduleGenerator {
         myInterestCents: Long,
         installmentCount: Int,
         sequenceNumber: Int,
+        topUpPrincipalCents: Long = 0L,
     ): InstallmentSplit {
         val count = installmentCount.coerceAtLeast(1).toLong()
         val isFinal = sequenceNumber >= count
+        val safeTopUp = topUpPrincipalCents.coerceIn(0L, principalCents.coerceAtLeast(0L))
+        val primaryPrincipal = (principalCents - safeTopUp).coerceAtLeast(0L)
         fun share(total: Long): Long {
             val base = total / count
             return if (isFinal) base + (total % count) else base
         }
+        val primaryShare = share(primaryPrincipal)
+        val topUpShare = share(safeTopUp)
         return InstallmentSplit(
-            principalCents = share(principalCents),
+            principalCents = primaryShare + topUpShare,
             nativeInterestCents = share(nativeInterestCents),
             myInterestCents = share(myInterestCents),
+            topUpPrincipalCents = topUpShare,
         )
     }
 

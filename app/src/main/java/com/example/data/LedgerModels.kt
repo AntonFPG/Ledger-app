@@ -150,6 +150,9 @@ data class Loan(
     val nativeInterestRateBps: Int = 0,
     val nativeInterestCents: Long = 0L,
     val myInterestCents: Long = 0L,
+    val topUpSource: String? = null,
+    val topUpSourceCustom: String? = null,
+    val topUpPrincipalCents: Long = 0L,
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis(),
 ) {
@@ -163,6 +166,39 @@ data class Loan(
         } else {
             parsedFundingSource.displayLabel
         }
+
+    val isSplitFunded: Boolean
+        get() = topUpPrincipalCents > 0L && !topUpSource.isNullOrBlank()
+
+    val parsedTopUpSource: FundingSource?
+        get() = topUpSource?.takeIf { it.isNotBlank() }?.let { FundingSource.fromRaw(it) }
+
+    val topUpSourceLabel: String?
+        get() {
+            val source = parsedTopUpSource ?: return null
+            if (!isSplitFunded) return null
+            return if (source == FundingSource.OTHERS) {
+                topUpSourceCustom?.trim()?.take(FundingSource.MAX_CUSTOM_LABEL_LENGTH)?.ifBlank { null }
+                    ?: FundingSource.OTHERS.displayLabel
+            } else {
+                source.displayLabel
+            }
+        }
+
+    val topUpSourceShortLabel: String?
+        get() {
+            val source = parsedTopUpSource ?: return null
+            if (!isSplitFunded) return null
+            return if (source == FundingSource.OTHERS) {
+                topUpSourceCustom?.trim()?.take(FundingSource.MAX_CUSTOM_LABEL_LENGTH)?.ifBlank { null }
+                    ?: FundingSource.OTHERS.shortLabel
+            } else {
+                source.shortLabel
+            }
+        }
+
+    val primaryPrincipalCents: Long
+        get() = (principalCents - topUpPrincipalCents.coerceAtLeast(0L)).coerceAtLeast(0L)
 
     val parsedStatus: LoanStatus
         get() = LoanStatus.fromRaw(status)
@@ -196,9 +232,32 @@ data class Loan(
             myInterestCents
         }
 
-    /** Principal plus money source native interest to be paid back to the funding source. */
+    /** Primary principal plus primary source native interest to be paid back to the primary source. */
     val sourcePaybackCents: Long
-        get() = principalCents + nativeInterestCents
+        get() = primaryPrincipalCents + nativeInterestCents
+
+    /** Top-up principal recoup plus personal interest income returning to the lender. */
+    val totalReturnToMeCents: Long
+        get() = topUpPrincipalCents.coerceAtLeast(0L) + effectiveMyInterestCents
+
+    /** Blended effective native rate (in bps) across total borrower principal. */
+    val effectiveBlendedNativeRateBps: Int
+        get() {
+            val disb = LedgerDate.parseOrNull(disbursementDateIso)
+            val due = LedgerDate.parseOrNull(nextDueDateIso)
+            val termDays = if (isShortTerm && disb != null && due != null) {
+                disb.daysUntil(due).toInt().takeIf { it > 0 }
+            } else {
+                null
+            }
+            return com.example.domain.ScheduleGenerator.effectiveNativeRateBps(
+                totalPrincipalCents = principalCents,
+                nativeInterestCents = nativeInterestCents,
+                nativeInterestType = parsedNativeInterestType,
+                durationMonths = durationMonths,
+                termDays = termDays,
+            )
+        }
 
     val totalDueWithFeesCents: Long
         get() = totalPayableCents + totalLateFeesCents
