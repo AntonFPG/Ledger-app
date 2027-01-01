@@ -136,6 +136,7 @@ class LoanDetailViewModel(
             )
             _isMutating.value = false
             result.onSuccess { paymentResult ->
+                withContext(Dispatchers.IO) { ProofImageStorage.deleteStagedFileIfNeeded(proofUri) }
                 _feedbackMessage.value = paymentResult.feedbackSummary
                 _celebrationEvent.value = CelebrationTrigger(
                     isFullLoanComplete = paymentResult.enteredPendingVerification,
@@ -177,6 +178,7 @@ class LoanDetailViewModel(
             )
             _isMutating.value = false
             result.onSuccess { payResult ->
+                withContext(Dispatchers.IO) { ProofImageStorage.deleteStagedFileIfNeeded(proofUri) }
                 _feedbackMessage.value = if (payResult.enteredPendingVerification) {
                     "All installments cleared — enter Seal PIN to lock loan."
                 } else {

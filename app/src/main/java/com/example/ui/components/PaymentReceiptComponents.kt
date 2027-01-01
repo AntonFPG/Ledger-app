@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +53,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +78,9 @@ import com.example.domain.CurrencyFormatter
 import com.example.ui.theme.LocalLedgerColors
 import com.example.ui.theme.MonoFigureLarge
 import com.example.ui.theme.MonoFigureSmall
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private val ReceiptHeaderTeal = Color(0xFF056C69)
@@ -97,35 +103,58 @@ fun ProofOfPaymentPickerSection(
     val context = LocalContext.current
     val ledgerColors = LocalLedgerColors.current
 
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    val scope = rememberCoroutineScope()
+    var pendingCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
     var cameraFeedback by remember { mutableStateOf<String?>(null) }
+    var isStagingProof by remember { mutableStateOf(false) }
     var showFullPreview by remember { mutableStateOf(false) }
+
+    val stageAndSelectUri: (Uri) -> Unit = { rawUri ->
+        cameraFeedback = null
+        isStagingProof = true
+        val previousProof = selectedProofUri
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ProofImageStorage.stageProofFromUri(context, rawUri)
+            }
+            isStagingProof = false
+            result.onSuccess { stagedUri ->
+                if (previousProof != null && previousProof != stagedUri) {
+                    withContext(Dispatchers.IO) { ProofImageStorage.deleteStagedFileIfNeeded(previousProof) }
+                }
+                onProofSelected(stagedUri)
+            }.onFailure { err ->
+                cameraFeedback = err.localizedMessage
+                    ?: "Could not open selected image. Try another screenshot or take a photo."
+            }
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
-            cameraFeedback = null
-            onProofSelected(uri)
+            stageAndSelectUri(uri)
         }
     }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
     ) { captured ->
-        val uri = pendingCameraUri
+        val uri = pendingCameraUriString?.let(Uri::parse)
+        pendingCameraUriString = null
         if (captured && uri != null) {
-            cameraFeedback = null
-            onProofSelected(uri)
+            stageAndSelectUri(uri)
         }
     }
 
     val launchCameraCapture: () -> Unit = {
         runCatching {
             val tempUri = ProofImageStorage.createTempCameraUri(context)
-            pendingCameraUri = tempUri
+            pendingCameraUriString = tempUri.toString()
             takePictureLauncher.launch(tempUri)
         }.onFailure {
+            pendingCameraUriString = null
             cameraFeedback = "No camera app available. Upload an image instead."
         }
     }
@@ -228,8 +257,14 @@ fun ProofOfPaymentPickerSection(
                         }
                     }
                     IconButton(
-                        onClick = onClearProof,
-                        enabled = enabled,
+                        onClick = {
+                            val toDelete = selectedProofUri
+                            onClearProof()
+                            scope.launch(Dispatchers.IO) {
+                                ProofImageStorage.deleteStagedFileIfNeeded(toDelete)
+                            }
+                        },
+                        enabled = enabled && !isStagingProof,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(4.dp)
@@ -251,6 +286,22 @@ fun ProofOfPaymentPickerSection(
                         }
                     }
                 }
+            } else if (isStagingProof) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(vertical = 4.dp),
+                ) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Loading selected image…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             } else {
                 Text(
                     text = "Attach a transfer screenshot or photo receipt to enable payment confirmation.",
@@ -270,7 +321,7 @@ fun ProofOfPaymentPickerSection(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                         )
                     },
-                    enabled = enabled,
+                    enabled = enabled && !isStagingProof,
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, ledgerColors.hairline),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -305,7 +356,7 @@ fun ProofOfPaymentPickerSection(
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         }
                     },
-                    enabled = enabled,
+                    enabled = enabled && !isStagingProof,
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, ledgerColors.hairline),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
