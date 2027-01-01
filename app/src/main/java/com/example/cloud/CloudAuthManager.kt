@@ -98,7 +98,7 @@ object CloudAuthManager {
         val serverClientId = resolveWebClientId(context)
         if (!hasFirebase || serverClientId.isBlank()) {
             return CloudAuthResult.Error(
-                "Missing Firebase config (app/google-services.json) in this APK build. Add GOOGLE_SERVICES_JSON secret in GitHub and rebuild."
+                "Firebase config (app/google-services.json) is missing in this APK. Install from AI Studio or add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild."
             )
         }
 
@@ -119,6 +119,11 @@ object CloudAuthManager {
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "Google Sign-In cancelled by user", e)
             CloudAuthResult.Cancelled
+        } catch (e: NoCredentialException) {
+            Log.w(TAG, "No Google credential available", e)
+            CloudAuthResult.Error(
+                "No Google account available, or this APK's signing key SHA-1 isn't registered in Firebase."
+            )
         } catch (e: GetCredentialException) {
             Log.e(TAG, "Google Sign-In credential error", e)
             CloudAuthResult.Error(e.errorMessage?.toString() ?: "Google Sign-In failed. Please try again.")

@@ -29,10 +29,6 @@ import com.example.domain.RepaymentFrequency
 import com.example.notifications.PaymentAlertItem
 import com.example.notifications.PaymentAlertScheduler
 import com.example.notifications.SmartAlertPreferences
-import com.example.update.AppUpdateManager
-import com.example.update.AppUpdateRelease
-import com.example.update.AppUpdateUiState
-import com.example.update.InstallLaunchResult
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -140,12 +136,6 @@ class LedgerMainViewModel(
     private val _cloudState = MutableStateFlow(buildInitialCloudState())
     val cloudState: StateFlow<CloudSyncState> = _cloudState.asStateFlow()
 
-    private val _updateRepo = MutableStateFlow(AppUpdateManager.loadRepo(appContext))
-    val updateRepo: StateFlow<String> = _updateRepo.asStateFlow()
-
-    private val _updateState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
-    val updateState: StateFlow<AppUpdateUiState> = _updateState.asStateFlow()
-
     private val authStateListener = FirebaseAuth.AuthStateListener { auth ->
         val user = auth.currentUser
         val current = _cloudState.value
@@ -180,9 +170,6 @@ class LedgerMainViewModel(
         runCatching { Firebase.auth.addAuthStateListener(authStateListener) }
         viewModelScope.launch(Dispatchers.Default) {
             repository.ensureDefaultOwnerPasscode()
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            AppUpdateManager.cleanupStaleApks(appContext)
         }
         viewModelScope.launch {
             CloudSyncBus.mutations.collect {
@@ -530,83 +517,6 @@ class LedgerMainViewModel(
             "Smart test alert sent."
         } else {
             "Enable notification permission to receive Android alerts."
-        }
-    }
-
-    fun saveUpdateRepo(rawRepo: String): Result<String> {
-        val result = AppUpdateManager.saveRepo(appContext, rawRepo)
-        result.onSuccess { saved ->
-            _updateRepo.value = saved
-            _updateState.value = AppUpdateUiState.Idle
-            _bannerMessage.value = "Update source set to $saved."
-        }
-        return result
-    }
-
-    fun checkForAppUpdates() {
-        val current = _updateState.value
-        if (current is AppUpdateUiState.Checking || current is AppUpdateUiState.Downloading) return
-        viewModelScope.launch {
-            _updateState.value = AppUpdateUiState.Checking
-            val result = AppUpdateManager.checkLatestRelease(appContext, _updateRepo.value)
-            result.onSuccess { release ->
-                if (release == null) {
-                    AppUpdateManager.cleanupStaleApks(appContext)
-                    _updateState.value = AppUpdateUiState.UpToDate(com.example.BuildConfig.VERSION_NAME)
-                    _bannerMessage.value = "Sledger is up to date (v${com.example.BuildConfig.VERSION_NAME})."
-                } else {
-                    _updateState.value = AppUpdateUiState.UpdateAvailable(release)
-                    _bannerMessage.value = "Update v${release.versionName} is available."
-                }
-            }.onFailure { err ->
-                val msg = err.localizedMessage ?: "Could not check for updates."
-                _updateState.value = AppUpdateUiState.Error(msg)
-                _bannerMessage.value = msg
-            }
-        }
-    }
-
-    fun downloadAndInstallUpdate(release: AppUpdateRelease) {
-        if (_updateState.value is AppUpdateUiState.Downloading) return
-        viewModelScope.launch {
-            _updateState.value = AppUpdateUiState.Downloading(release, 0f)
-            val result = AppUpdateManager.downloadReleaseApk(appContext, release) { progress ->
-                _updateState.value = AppUpdateUiState.Downloading(release, progress)
-            }
-            result.onSuccess { apkFile ->
-                _updateState.value = AppUpdateUiState.ReadyToInstall(release, apkFile)
-                installReadyApk(apkFile, release)
-            }.onFailure { err ->
-                val msg = err.localizedMessage ?: "Failed to download update APK."
-                _updateState.value = AppUpdateUiState.Error(msg)
-                _bannerMessage.value = msg
-            }
-        }
-    }
-
-    fun installReadyApk(apkFile: java.io.File, release: AppUpdateRelease) {
-        when (AppUpdateManager.launchApkInstaller(appContext, apkFile)) {
-            InstallLaunchResult.LAUNCHED_INSTALLER -> {
-                _updateState.value = AppUpdateUiState.ReadyToInstall(release, apkFile)
-                _bannerMessage.value = "Installer opened. The APK auto-deletes once the update finishes."
-            }
-            InstallLaunchResult.NEEDS_PERMISSION -> {
-                _updateState.value = AppUpdateUiState.ReadyToInstall(release, apkFile)
-                _bannerMessage.value = "Allow installs from Sledger, then tap Install Update again."
-            }
-            InstallLaunchResult.SIGNATURE_CONFLICT -> {
-                val msg = "Signing key differs from the installed app. Back up your ledger (Cloud or JSON), uninstall Sledger once, install v${release.versionName} from GitHub Releases, then restore."
-                _updateState.value = AppUpdateUiState.Error(msg)
-                _bannerMessage.value = msg
-            }
-            InstallLaunchResult.FILE_MISSING -> {
-                _updateState.value = AppUpdateUiState.UpdateAvailable(release)
-                _bannerMessage.value = "Downloaded APK was cleared. Tap Download & Install again."
-            }
-            InstallLaunchResult.FAILED -> {
-                _updateState.value = AppUpdateUiState.Error("Could not launch Android installer.")
-                _bannerMessage.value = "Could not launch Android installer."
-            }
         }
     }
 

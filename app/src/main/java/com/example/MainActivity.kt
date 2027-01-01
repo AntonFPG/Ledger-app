@@ -193,8 +193,6 @@ private fun SledgerShell(
     val homeState by mainViewModel.homeState.collectAsStateWithLifecycle()
     val alertPreferences by mainViewModel.alertPreferences.collectAsStateWithLifecycle()
     val cloudState by mainViewModel.cloudState.collectAsStateWithLifecycle()
-    val updateRepo by mainViewModel.updateRepo.collectAsStateWithLifecycle()
-    val updateState by mainViewModel.updateState.collectAsStateWithLifecycle()
     val isBusy by mainViewModel.isBusy.collectAsStateWithLifecycle()
     val bannerMessage by mainViewModel.bannerMessage.collectAsStateWithLifecycle()
 
@@ -378,8 +376,6 @@ private fun SledgerShell(
                                         urgentAlertCount = homeData.urgentSevenDayAlerts.size,
                                         alertPreferences = alertPreferences,
                                         cloudState = cloudState,
-                                        updateRepo = updateRepo,
-                                        updateState = updateState,
                                         isDarkTheme = isDarkTheme,
                                         isBusy = isBusy,
                                         onUpdateAlertPreferences = { mainViewModel.updateAlertPreferences(it) },
@@ -392,10 +388,6 @@ private fun SledgerShell(
                                         onPrepareCloudRestore = { mainViewModel.prepareCloudRestore() },
                                         onConfirmCloudRestore = { mainViewModel.confirmCloudRestore() },
                                         onDismissCloudRestore = { mainViewModel.dismissCloudRestore() },
-                                        onSaveUpdateRepo = { mainViewModel.saveUpdateRepo(it) },
-                                        onCheckForUpdates = { mainViewModel.checkForAppUpdates() },
-                                        onDownloadAndInstallUpdate = { mainViewModel.downloadAndInstallUpdate(it) },
-                                        onInstallReadyApk = { file, release -> mainViewModel.installReadyApk(file, release) },
                                         onExportBackupUri = { uri -> mainViewModel.exportBackupToUri(uri) },
                                         onReadBackupUri = { uri, cb -> mainViewModel.readAndValidateBackupUri(uri, cb) },
                                         onRestoreBackupWithPasscode = { pin, json, cb ->
