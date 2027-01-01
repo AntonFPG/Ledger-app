@@ -5,148 +5,29 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- All artwork strictly within the 66dp adaptive safe zone (radius <= 33dp from 54,54) -->
-
-    <!-- Soft ambient shadow beneath ledger card -->
+    <!-- Bold minimalist geometric "S" mark strictly inside the 66dp adaptive safe zone -->
+    <!-- Flat, sharp two-stop linear gradient: cobalt #4263EB -> sky #38BDF8. No gloss, no shadow. -->
     <path
-        android:fillColor="#2E0B184B"
-        android:pathData="M42.5,33.5 H66.5 A7.5,7.5 0 0 1 74,41 V71.5 A7.5,7.5 0 0 1 66.5,79 H42.5 A7.5,7.5 0 0 1 35,71.5 V41 A7.5,7.5 0 0 1 42.5,33.5 Z" />
-
-    <!-- Subtle rear stacked ledger sheet for glass depth -->
-    <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:rotation="-7">
-        <path
-            android:pathData="M40.5,31.5 H64.5 A7,7 0 0 1 71.5,38.5 V67.5 A7,7 0 0 1 64.5,74.5 H40.5 A7,7 0 0 1 33.5,67.5 V38.5 A7,7 0 0 1 40.5,31.5 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:startX="34"
-                    android:startY="31"
-                    android:endX="71"
-                    android:endY="74"
-                    android:type="linear">
-                    <item android:color="#66FFFFFF" android:offset="0.0" />
-                    <item android:color="#26E0F2FE" android:offset="1.0" />
-                </gradient>
-            </aapt:attr>
-        </path>
-        <path
-            android:strokeWidth="0.9"
-            android:strokeColor="#66FFFFFF"
-            android:pathData="M40.5,31.5 H64.5 A7,7 0 0 1 71.5,38.5 V67.5 A7,7 0 0 1 64.5,74.5 H40.5 A7,7 0 0 1 33.5,67.5 V38.5 A7,7 0 0 1 40.5,31.5 Z" />
-    </group>
-
-    <!-- Primary frosted-glass ledger card -->
-    <path
-        android:pathData="M42.5,30 H65.5 A7.5,7.5 0 0 1 73,37.5 V68.5 A7.5,7.5 0 0 1 65.5,76 H42.5 A7.5,7.5 0 0 1 35,68.5 V37.5 A7.5,7.5 0 0 1 42.5,30 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="36"
-                android:startY="30"
-                android:endX="72"
-                android:endY="76"
-                android:type="linear">
-                <item android:color="#F5FFFFFF" android:offset="0.0" />
-                <item android:color="#E0EEF7FF" android:offset="0.58" />
-                <item android:color="#C7D8F0FF" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Top inner specular sheen on card -->
-    <path
-        android:pathData="M42.5,30 H65.5 A7.5,7.5 0 0 1 73,37.5 V44 H35 V37.5 A7.5,7.5 0 0 1 42.5,30 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="54"
-                android:startY="30"
-                android:endX="54"
-                android:endY="44"
-                android:type="linear">
-                <item android:color="#B3FFFFFF" android:offset="0.0" />
-                <item android:color="#00FFFFFF" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- 1dp vertical gradient rim light on card border -->
-    <path
-        android:strokeWidth="1.25"
-        android:pathData="M42.5,30 H65.5 A7.5,7.5 0 0 1 73,37.5 V68.5 A7.5,7.5 0 0 1 65.5,76 H42.5 A7.5,7.5 0 0 1 35,68.5 V37.5 A7.5,7.5 0 0 1 42.5,30 Z">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:startX="54"
-                android:startY="30"
-                android:endX="54"
-                android:endY="76"
-                android:type="linear">
-                <item android:color="#FFFFFFFF" android:offset="0.0" />
-                <item android:color="#99FFFFFF" android:offset="0.5" />
-                <item android:color="#40DBEAFE" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Crisp header bar inside ledger card -->
-    <path
-        android:pathData="M43.2,39 H55.2 A2,2 0 0 1 57.2,41 A2,2 0 0 1 55.2,43 H43.2 A2,2 0 0 1 41.2,41 A2,2 0 0 1 43.2,39 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="41.2"
-                android:startY="41"
-                android:endX="57.2"
-                android:endY="41"
-                android:type="linear">
-                <item android:color="#FF1B328E" android:offset="0.0" />
-                <item android:color="#FF4263EB" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Ruled ledger lines -->
-    <path
-        android:fillColor="#992A47B5"
-        android:pathData="M42.7,48.5 H64.8 A1.5,1.5 0 0 1 66.3,50 A1.5,1.5 0 0 1 64.8,51.5 H42.7 A1.5,1.5 0 0 1 41.2,50 A1.5,1.5 0 0 1 42.7,48.5 Z" />
-    <path
-        android:fillColor="#733B5BD6"
-        android:pathData="M42.7,55.5 H59.5 A1.5,1.5 0 0 1 61,57 A1.5,1.5 0 0 1 59.5,58.5 H42.7 A1.5,1.5 0 0 1 41.2,57 A1.5,1.5 0 0 1 42.7,55.5 Z" />
-    <path
-        android:fillColor="#523B5BD6"
-        android:pathData="M42.7,62.5 H53.2 A1.5,1.5 0 0 1 54.7,64 A1.5,1.5 0 0 1 53.2,65.5 H42.7 A1.5,1.5 0 0 1 41.2,64 A1.5,1.5 0 0 1 42.7,62.5 Z" />
-
-    <!-- Rising trend / checkmark glass badge shadow -->
-    <path
-        android:fillColor="#400B1745"
-        android:pathData="M68,60.2 A9.8,9.8 0 1 1 67.99,60.2 Z" />
-
-    <!-- Rising trend / settled checkmark badge (stays inside 66dp safe zone) -->
-    <path
-        android:pathData="M68,58.5 A9.5,9.5 0 1 1 67.99,58.5 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="61"
-                android:startY="60"
-                android:endX="75"
-                android:endY="76"
-                android:type="linear">
-                <item android:color="#FF0EA5E9" android:offset="0.0" />
-                <item android:color="#FF1D4ED8" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Badge glass rim -->
-    <path
-        android:strokeWidth="1.4"
-        android:strokeColor="#E6FFFFFF"
-        android:pathData="M68,58.5 A9.5,9.5 0 1 1 67.99,58.5 Z" />
-
-    <!-- Crisp white checkmark inside badge -->
-    <path
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.4"
+        android:pathData="M62.5,41.5 C62.5,37.2 58.2,35.5 52.0,35.5 C45.4,35.5 40.5,38.8 40.5,44.2 C40.5,50.0 46.0,52.0 52.0,54.0 C58.0,56.0 63.5,58.6 63.5,65.2 C63.5,71.2 58.5,74.5 51.5,74.5 C45.0,74.5 40.5,71.8 40.0,67.2"
+        android:strokeWidth="9.4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M63.8,68.2 L66.9,71.2 L72.6,64.8" />
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="37"
+                android:startY="33"
+                android:endX="66"
+                android:endY="76">
+                <item android:offset="0" android:color="#4263EB" />
+                <item android:offset="1" android:color="#38BDF8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Cleanly separated flat sealed-green (#34D399) accent dot (no bite into the S) -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M71.5,36.5 m-4.9,0 a4.9,4.9 0 1,0 9.8,0 a4.9,4.9 0 1,0 -9.8,0" />
 </vector>

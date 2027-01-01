@@ -14,7 +14,8 @@ enum class InterestType(val label: String, val subtitle: String) {
 
 enum class RepaymentFrequency(val label: String) {
     MONTHLY("Monthly (1×/mo)"),
-    BI_MONTHLY("Bi-Monthly (2×/mo)");
+    BI_MONTHLY("Bi-Monthly (2×/mo)"),
+    ONE_TIME("Custom Range");
 
     companion object {
         fun fromRaw(raw: String?): RepaymentFrequency =
@@ -65,25 +66,36 @@ data class GeneratedLoanSchedule(
 }
 
 /**
- * Deterministic 1-to-6-month repayment schedule generator supporting Monthly (1x/mo)
- * and Bi-Monthly (2x/mo) terms with exact centavo allocation, short-month date safety,
- * and differentiated Money Source Native Interest vs. My Actual Interest income.
+ * Deterministic <1-month (1–30 day custom date range) and 1-to-6-month repayment schedule generator
+ * supporting One-Time custom range, Monthly (1x/mo), and Bi-Monthly (2x/mo) terms with exact
+ * centavo allocation, short-month date safety, and differentiated Money Source Native Interest
+ * vs. My Actual Interest income.
  */
 object ScheduleGenerator {
+
+    const val MIN_SHORT_TERM_DAYS = 1L
+    const val MAX_SHORT_TERM_DAYS = 30L
 
     fun calculateInterestCents(
         principalCents: Long,
         interestType: InterestType,
         interestRateBps: Int,
         durationMonths: Int,
+        termDays: Int? = null,
     ): Long = when (interestType) {
         InterestType.ZERO_INTEREST -> 0L
         InterestType.FLAT_TOTAL ->
             (principalCents * interestRateBps.toLong() + 5_000L) / 10_000L
-        InterestType.FLAT_MONTHLY ->
+        InterestType.FLAT_MONTHLY -> if (durationMonths == 0 && termDays != null) {
+            (principalCents * interestRateBps.toLong() * termDays.toLong() + 150_000L) / 300_000L
+        } else {
             (principalCents * interestRateBps.toLong() * durationMonths.toLong() + 5_000L) / 10_000L
-        InterestType.FLAT_BI_MONTHLY ->
+        }
+        InterestType.FLAT_BI_MONTHLY -> if (durationMonths == 0 && termDays != null) {
+            (principalCents * interestRateBps.toLong() * termDays.toLong() + 75_000L) / 150_000L
+        } else {
             (principalCents * interestRateBps.toLong() * (durationMonths.toLong() * 2L) + 5_000L) / 10_000L
+        }
     }
 
     fun generate(
@@ -96,11 +108,55 @@ object ScheduleGenerator {
         disbursementDate: LedgerDate,
         nativeInterestType: InterestType = InterestType.ZERO_INTEREST,
         nativeInterestRateBps: Int = 0,
+        customDueDate: LedgerDate? = null,
     ): GeneratedLoanSchedule {
         require(principalCents > 0L) { "Principal must be greater than zero" }
-        require(durationMonths in 1..6) { "Duration must be between 1 and 6 months" }
         require(interestRateBps >= 0) { "Interest rate cannot be negative" }
         require(nativeInterestRateBps >= 0) { "Native interest rate cannot be negative" }
+
+        val isShortTerm = durationMonths == 0 || frequency == RepaymentFrequency.ONE_TIME
+        if (isShortTerm) {
+            require(durationMonths == 0) { "Short-term custom range loans must use durationMonths = 0" }
+            val dueDate = requireNotNull(customDueDate) { "Due date is required for loans under 1 month" }
+            val termDaysLong = disbursementDate.daysUntil(dueDate)
+            require(termDaysLong in MIN_SHORT_TERM_DAYS..MAX_SHORT_TERM_DAYS) {
+                "Custom date range must be between $MIN_SHORT_TERM_DAYS and $MAX_SHORT_TERM_DAYS days"
+            }
+            val termDays = termDaysLong.toInt()
+            val nativeInterestCents = calculateInterestCents(
+                principalCents = principalCents,
+                interestType = nativeInterestType,
+                interestRateBps = nativeInterestRateBps,
+                durationMonths = 0,
+                termDays = termDays,
+            )
+            val myInterestCents = calculateInterestCents(
+                principalCents = principalCents,
+                interestType = interestType,
+                interestRateBps = interestRateBps,
+                durationMonths = 0,
+                termDays = termDays,
+            )
+            val totalInterestCents = nativeInterestCents + myInterestCents
+            val totalPayableCents = principalCents + totalInterestCents
+            return GeneratedLoanSchedule(
+                principalCents = principalCents,
+                nativeInterestCents = nativeInterestCents,
+                myInterestCents = myInterestCents,
+                totalInterestCents = totalInterestCents,
+                totalPayableCents = totalPayableCents,
+                installmentCount = 1,
+                installments = listOf(
+                    ScheduledInstallmentDraft(
+                        sequenceNumber = 1,
+                        dueDate = dueDate,
+                        expectedAmountCents = totalPayableCents,
+                    )
+                ),
+            )
+        }
+
+        require(durationMonths in 1..6) { "Duration must be between 1 and 6 months" }
 
         val nativeInterestCents = calculateInterestCents(
             principalCents = principalCents,
@@ -120,6 +176,7 @@ object ScheduleGenerator {
         val installmentCount = when (frequency) {
             RepaymentFrequency.MONTHLY -> durationMonths
             RepaymentFrequency.BI_MONTHLY -> durationMonths * 2
+            RepaymentFrequency.ONE_TIME -> 1
         }
 
         val dueDates = when (frequency) {
@@ -130,6 +187,7 @@ object ScheduleGenerator {
                 BiMonthlyRule.DISBURSEMENT_PLUS_15 ->
                     generateDisbursementPlus15Dates(disbursementDate, installmentCount)
             }
+            RepaymentFrequency.ONE_TIME -> listOf(disbursementDate.plusDays(15))
         }
 
         val baseAmountCents = totalPayableCents / installmentCount.toLong()

@@ -176,6 +176,9 @@ data class Loan(
     val parsedFrequency: RepaymentFrequency
         get() = RepaymentFrequency.fromRaw(frequency)
 
+    val isShortTerm: Boolean
+        get() = durationMonths == 0 || parsedFrequency == RepaymentFrequency.ONE_TIME
+
     val parsedBiMonthlyRule: BiMonthlyRule
         get() = BiMonthlyRule.fromRaw(biMonthlyRule)
 

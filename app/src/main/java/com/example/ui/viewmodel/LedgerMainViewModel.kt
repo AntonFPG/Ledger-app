@@ -98,7 +98,7 @@ class LedgerMainViewModel(
 
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val _isDarkTheme = MutableStateFlow(prefs.getBoolean(KEY_DARK_THEME, true))
+    private val _isDarkTheme = MutableStateFlow(true)
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
 
     private val _alertPreferences = MutableStateFlow(PaymentAlertScheduler.loadPreferences(appContext))
@@ -120,6 +120,9 @@ class LedgerMainViewModel(
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
 
     init {
+        if (!prefs.getBoolean(KEY_DARK_THEME, true)) {
+            prefs.edit().putBoolean(KEY_DARK_THEME, true).apply()
+        }
         viewModelScope.launch(Dispatchers.Default) {
             repository.ensureDefaultOwnerPasscode()
         }
@@ -175,9 +178,9 @@ class LedgerMainViewModel(
             initialValue = LedgerUiState.Loading,
         )
 
-    fun toggleDarkTheme(dark: Boolean) {
-        _isDarkTheme.value = dark
-        prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply()
+    fun toggleDarkTheme(@Suppress("UNUSED_PARAMETER") dark: Boolean) {
+        _isDarkTheme.value = true
+        prefs.edit().putBoolean(KEY_DARK_THEME, true).apply()
     }
 
     fun updateAlertPreferences(updated: SmartAlertPreferences) {
@@ -395,6 +398,7 @@ class LedgerMainViewModel(
         fundingSourceCustom: String,
         nativeInterestType: InterestType = InterestType.ZERO_INTEREST,
         nativeInterestRateBps: Int = 0,
+        customDueDate: LedgerDate? = null,
         onCreated: (Result<String>) -> Unit,
     ) {
         viewModelScope.launch {
@@ -417,6 +421,7 @@ class LedgerMainViewModel(
                 fundingSourceCustom = fundingSourceCustom,
                 nativeInterestType = nativeInterestType,
                 nativeInterestRateBps = nativeInterestRateBps,
+                customDueDate = customDueDate,
             )
             _isBusy.value = false
             result.onSuccess {

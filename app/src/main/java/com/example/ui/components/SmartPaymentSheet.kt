@@ -135,7 +135,7 @@ fun SmartPaymentSheetDialog(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        GlassDialogSurface(
+        FlatDialogSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp),
@@ -200,13 +200,8 @@ fun SmartPaymentSheetDialog(
                 // 3-Mode Segmented Selector (Pay Full Loan is LAST)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = ledgerColors.glassFill,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
-                        ),
-                    ),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, ledgerColors.hairline),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -431,13 +426,8 @@ fun SmartPaymentSheetDialog(
                 // Live Waterfall Preview & Dual-Layer Progress Track
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = ledgerColors.glassFill,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
-                        ),
-                    ),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, ledgerColors.hairline),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("smart_pay_preview_card"),
@@ -684,13 +674,8 @@ private fun QuickAmountChip(
         val ledgerColors = LocalLedgerColors.current
         Surface(
             shape = CircleShape,
-            color = ledgerColors.glassFill,
-            border = BorderStroke(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
-                ),
-            ),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, ledgerColors.hairline),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),

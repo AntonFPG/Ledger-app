@@ -45,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +74,7 @@ import com.example.ui.components.LedgerStatusStamp
 import com.example.ui.components.MasterPasscodeSetupDialog
 import com.example.ui.components.NumericPasscodeKeypad
 import com.example.ui.components.PasscodeDotRow
+import com.example.ui.components.SledgerAnimatedSwitch
 import com.example.ui.components.SledgerCard
 import com.example.ui.components.SledgerEmptyStateCard
 import com.example.ui.components.SledgerFilterPill
@@ -363,13 +362,8 @@ fun VaultSettingsScreen(
                         )
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = ledgerColors.glassFill,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
-                                ),
-                            ),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, ledgerColors.hairline),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -565,7 +559,7 @@ fun VaultSettingsScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        imageVector = if (isDarkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                        imageVector = Icons.Rounded.DarkMode,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp),
@@ -573,15 +567,15 @@ fun VaultSettingsScreen(
                                 }
                                 Text("Dark Mode", style = MaterialTheme.typography.titleMedium)
                             }
-                            Switch(
-                                checked = isDarkTheme,
-                                onCheckedChange = onToggleDarkTheme,
-                                modifier = Modifier.testTag("toggle_dark_theme_switch"),
+                            LedgerStatusStamp(
+                                label = "Always On",
+                                tone = StampTone.ACTIVE,
+                                modifier = Modifier.testTag("dark_theme_always_on_stamp"),
                             )
                         }
                         HorizontalDivider(color = ledgerColors.hairline)
                         Text(
-                            text = "Local-Only SQLite · PHP (₱) · 1–6 Months · Zero Sign-In",
+                            text = "Local-Only SQLite · PHP (₱) · <1–6 Months · Zero Sign-In",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -600,7 +594,7 @@ fun VaultSettingsScreen(
         AlertDialog(
             onDismissRequest = { if (!isBusy) pendingRestorePayload = null },
             shape = RoundedCornerShape(22.dp),
-            containerColor = ledgerColors.glassFillStrong,
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Confirm Restore", style = MaterialTheme.typography.headlineSmall) },
             text = {
                 Column(
@@ -676,7 +670,7 @@ fun VaultSettingsScreen(
         AlertDialog(
             onDismissRequest = { if (!isBusy) showVerifyCurrentForRotate = false },
             shape = RoundedCornerShape(22.dp),
-            containerColor = ledgerColors.glassFillStrong,
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Current Seal PIN", style = MaterialTheme.typography.headlineSmall) },
             text = {
                 Column(
@@ -754,14 +748,8 @@ private fun VaultActionRow(
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(rowShape)
-            .background(ledgerColors.glassFill)
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
-                ),
-                shape = rowShape,
-            )
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, ledgerColors.hairline, rowShape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .testTag(testTag),
@@ -822,7 +810,7 @@ private fun SmartAlertToggleRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(
+        SledgerAnimatedSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(testTag),

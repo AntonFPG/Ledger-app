@@ -151,7 +151,7 @@ fun ProofOfPaymentPickerSection(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = ledgerColors.glassFill,
+        color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, borderColor),
     ) {
         Column(
@@ -378,7 +378,7 @@ fun PaymentReceiptModal(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        GlassDialogSurface(
+        FlatDialogSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 18.dp)
@@ -408,13 +408,11 @@ fun PaymentReceiptModal(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Verified,
-                                    contentDescription = null,
-                                    tint = ReceiptHeaderGold,
-                                    modifier = Modifier.size(18.dp),
+                                AnimatedCheckmarkBadge(
+                                    color = ReceiptHeaderGold,
+                                    size = 30.dp,
                                 )
                                 Text(
                                     text = "Sledger",
@@ -489,13 +487,8 @@ fun PaymentReceiptModal(
                     // Essential Loan & Balance Details
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = ledgerColors.glassFill,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
-                            ),
-                        ),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, ledgerColors.hairline),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -553,8 +546,8 @@ fun PaymentReceiptModal(
                     if (receipt.coveredInstallmentsSummary.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = ledgerColors.glassFill,
-                            border = BorderStroke(0.75.dp, ledgerColors.glassBorderBottom),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, ledgerColors.hairline),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(

@@ -338,7 +338,7 @@ fun BorrowersScreen(
         AlertDialog(
             onDismissRequest = { if (!isBusy) deletingBorrower = null },
             shape = RoundedCornerShape(22.dp),
-            containerColor = ledgerColors.glassFillStrong,
+            containerColor = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
             title = {
                 Text(
@@ -417,13 +417,12 @@ private fun BorrowerEditorDialog(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        com.example.ui.components.GlassDialogSurface(
+        com.example.ui.components.FlatDialogSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 440.dp)
                 .padding(horizontal = 24.dp),
             shape = RoundedCornerShape(22.dp),
-            shadowElevation = 16.dp,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(22.dp),
         ) {
             Column(

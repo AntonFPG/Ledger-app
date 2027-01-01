@@ -269,4 +269,81 @@ class ScheduleAndCurrencyUnitTest {
         assertEquals(545_000L, alerts[0].sourcePaybackShareCents)
         assertEquals(3L, alerts[0].daysUntilDue)
     }
+
+    @Test
+    fun shortTermDateRangeLoanGeneratesSingleInstallmentWithProratedInterest() {
+        val start = LedgerDate(2026, 12, 12)
+        val due = LedgerDate(2026, 12, 25) // 13 days
+        val prorated = ScheduleGenerator.generate(
+            principalCents = 1_000_000L,
+            interestType = InterestType.FLAT_MONTHLY,
+            interestRateBps = 500, // 5% per 30 days -> 10,000 * 0.05 * 13 / 30 = 216.67
+            durationMonths = 0,
+            frequency = RepaymentFrequency.ONE_TIME,
+            biMonthlyRule = BiMonthlyRule.NONE,
+            disbursementDate = start,
+            customDueDate = due,
+        )
+        assertEquals(1, prorated.installmentCount)
+        assertEquals("2026-12-25", prorated.installments.first().dueDate.toIsoString())
+        assertEquals(21_667L, prorated.myInterestCents)
+        assertEquals(1_021_667L, prorated.totalPayableCents)
+        assertEquals(1_021_667L, prorated.installments.first().expectedAmountCents)
+
+        val flatTotal = ScheduleGenerator.generate(
+            principalCents = 500_000L,
+            interestType = InterestType.FLAT_TOTAL,
+            interestRateBps = 1000,
+            durationMonths = 0,
+            frequency = RepaymentFrequency.ONE_TIME,
+            biMonthlyRule = BiMonthlyRule.NONE,
+            disbursementDate = start,
+            customDueDate = LedgerDate(2027, 1, 11), // 30 days across year boundary
+        )
+        assertEquals(1, flatTotal.installmentCount)
+        assertEquals(50_000L, flatTotal.myInterestCents)
+        assertEquals(550_000L, flatTotal.totalPayableCents)
+        assertEquals("2027-01-11", flatTotal.installments.first().dueDate.toIsoString())
+
+        val zeroInterest = ScheduleGenerator.generate(
+            principalCents = 250_000L,
+            interestType = InterestType.ZERO_INTEREST,
+            interestRateBps = 0,
+            durationMonths = 0,
+            frequency = RepaymentFrequency.ONE_TIME,
+            biMonthlyRule = BiMonthlyRule.NONE,
+            disbursementDate = start,
+            customDueDate = LedgerDate(2026, 12, 13), // 1 day
+        )
+        assertEquals(0L, zeroInterest.totalInterestCents)
+        assertEquals(250_000L, zeroInterest.totalPayableCents)
+    }
+
+    @Test
+    fun shortTermDateRangeRejectsInvalidOrOver30DayRange() {
+        val start = LedgerDate(2026, 12, 12)
+        val invalidDueDates = listOf(
+            LedgerDate(2026, 12, 12), // 0 days
+            LedgerDate(2026, 12, 10), // negative
+            LedgerDate(2027, 1, 12),  // 31 days
+        )
+        invalidDueDates.forEach { badDue ->
+            val threw = try {
+                ScheduleGenerator.generate(
+                    principalCents = 100_000L,
+                    interestType = InterestType.ZERO_INTEREST,
+                    interestRateBps = 0,
+                    durationMonths = 0,
+                    frequency = RepaymentFrequency.ONE_TIME,
+                    biMonthlyRule = BiMonthlyRule.NONE,
+                    disbursementDate = start,
+                    customDueDate = badDue,
+                )
+                false
+            } catch (_: IllegalArgumentException) {
+                true
+            }
+            assertTrue("Expected IllegalArgumentException for $badDue", threw)
+        }
+    }
 }

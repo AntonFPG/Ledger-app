@@ -72,7 +72,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -98,6 +97,8 @@ import com.example.ui.theme.LocalLedgerColors
 import com.example.ui.theme.MonoFigureMedium
 import com.example.ui.theme.MonoFigureSmall
 
+private enum class CreateLoanDatePickerTarget { START, DUE }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CreateLoanScreen(
@@ -122,6 +123,7 @@ fun CreateLoanScreen(
         fundingSourceCustom: String,
         nativeInterestType: InterestType,
         nativeInterestRateBps: Int,
+        customDueDate: LedgerDate?,
     ) -> Unit,
 ) {
     val ledgerColors = LocalLedgerColors.current
@@ -139,10 +141,12 @@ fun CreateLoanScreen(
     var interestType by rememberSaveable { mutableStateOf(InterestType.FLAT_MONTHLY) }
     var interestRateInput by rememberSaveable { mutableStateOf("5") }
     var durationMonths by rememberSaveable { mutableIntStateOf(3) }
+    var isShortTerm by rememberSaveable { mutableStateOf(false) }
     var frequency by rememberSaveable { mutableStateOf(RepaymentFrequency.BI_MONTHLY) }
     var biMonthlyRule by rememberSaveable { mutableStateOf(BiMonthlyRule.FIXED_15_END) }
     var disbursementDateIso by rememberSaveable { mutableStateOf(LedgerDate.today().toIsoString()) }
-    var showDatePickerDialog by remember { mutableStateOf(false) }
+    var customDueDateIso by rememberSaveable { mutableStateOf(LedgerDate.today().plusDays(14).toIsoString()) }
+    var activeDatePickerTarget by remember { mutableStateOf<CreateLoanDatePickerTarget?>(null) }
     var lateFeeType by rememberSaveable { mutableStateOf(LateFeeType.NONE) }
     var lateFeeInput by rememberSaveable { mutableStateOf("") }
     var fundingSource by rememberSaveable { mutableStateOf(FundingSource.SHOPEE_SPAYLATER) }
@@ -152,6 +156,13 @@ fun CreateLoanScreen(
     val disbursementDate = remember(disbursementDateIso) {
         LedgerDate.parseOrNull(disbursementDateIso) ?: LedgerDate.today()
     }
+    val customDueDate = remember(customDueDateIso, disbursementDate) {
+        LedgerDate.parseOrNull(customDueDateIso) ?: disbursementDate.plusDays(14)
+    }
+    val shortTermDays = remember(disbursementDate, customDueDate) {
+        disbursementDate.daysUntil(customDueDate)
+    }
+    val isShortTermRangeValid = shortTermDays in ScheduleGenerator.MIN_SHORT_TERM_DAYS..ScheduleGenerator.MAX_SHORT_TERM_DAYS
     val principalCents = remember(principalInput) {
         CurrencyFormatter.parsePesosToCentsOrNull(principalInput) ?: 0L
     }
@@ -182,9 +193,26 @@ fun CreateLoanScreen(
     val liveSchedule = remember(
         principalCents, interestType, interestRateBps,
         nativeInterestType, nativeInterestRateBps,
-        durationMonths, frequency, biMonthlyRule, disbursementDate
+        isShortTerm, durationMonths, frequency, biMonthlyRule,
+        disbursementDate, customDueDate, isShortTermRangeValid,
     ) {
-        if (principalCents > 0L) {
+        if (principalCents <= 0L) {
+            null
+        } else if (isShortTerm) {
+            if (!isShortTermRangeValid) null
+            else ScheduleGenerator.generate(
+                principalCents = principalCents,
+                interestType = interestType,
+                interestRateBps = interestRateBps,
+                durationMonths = 0,
+                frequency = RepaymentFrequency.ONE_TIME,
+                biMonthlyRule = BiMonthlyRule.NONE,
+                disbursementDate = disbursementDate,
+                nativeInterestType = nativeInterestType,
+                nativeInterestRateBps = nativeInterestRateBps,
+                customDueDate = customDueDate,
+            )
+        } else {
             ScheduleGenerator.generate(
                 principalCents = principalCents,
                 interestType = interestType,
@@ -196,8 +224,6 @@ fun CreateLoanScreen(
                 nativeInterestType = nativeInterestType,
                 nativeInterestRateBps = nativeInterestRateBps,
             )
-        } else {
-            null
         }
     }
 
@@ -555,6 +581,9 @@ fun CreateLoanScreen(
                                                 else "My total rate (%)"
                                             )
                                         },
+                                        supportingText = if (isShortTerm && isShortTermRangeValid && interestType == InterestType.FLAT_MONTHLY) {
+                                            { Text("Prorated for ${shortTermDays}d (÷30)") }
+                                        } else null,
                                         suffix = { Text("%", style = MonoFigureSmall) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
@@ -574,151 +603,287 @@ fun CreateLoanScreen(
                     SledgerCard(shape = RoundedCornerShape(20.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             SledgerSectionLabel(
-                                text = "SCHEDULE (1–6 MONTHS)",
+                                text = "SCHEDULE",
                                 icon = Icons.Rounded.CalendarMonth,
                                 iconTint = ledgerColors.activeInk,
                             )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                (1..6).forEach { months ->
-                                    FilterChip(
-                                        selected = durationMonths == months,
-                                        onClick = { durationMonths = months },
-                                        label = { Text("${months}m") },
-                                        shape = chipShape,
-                                        colors = chipColors,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("duration_months_$months"),
-                                    )
-                                }
-                            }
-
-                            Row(
+                            LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                RepaymentFrequency.entries.forEach { freq ->
+                                item(key = "short_term") {
                                     FilterChip(
-                                        selected = frequency == freq,
-                                        onClick = { frequency = freq },
-                                        label = { Text(freq.label) },
+                                        selected = isShortTerm,
+                                        onClick = {
+                                            isShortTerm = true
+                                            if (shortTermDays !in ScheduleGenerator.MIN_SHORT_TERM_DAYS..ScheduleGenerator.MAX_SHORT_TERM_DAYS) {
+                                                customDueDateIso = disbursementDate.plusDays(14).toIsoString()
+                                            }
+                                            validationError = null
+                                        },
+                                        label = { Text("< 1m") },
                                         shape = chipShape,
                                         colors = chipColors,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("frequency_${freq.name.lowercase()}"),
+                                        modifier = Modifier.testTag("duration_short_term"),
+                                    )
+                                }
+                                items((1..6).toList(), key = { it }) { months ->
+                                    FilterChip(
+                                        selected = !isShortTerm && durationMonths == months,
+                                        onClick = {
+                                            isShortTerm = false
+                                            durationMonths = months
+                                            if (frequency == RepaymentFrequency.ONE_TIME) {
+                                                frequency = RepaymentFrequency.MONTHLY
+                                            }
+                                            validationError = null
+                                        },
+                                        label = { Text("${months}m") },
+                                        shape = chipShape,
+                                        colors = chipColors,
+                                        modifier = Modifier.testTag("duration_months_$months"),
                                     )
                                 }
                             }
 
                             AnimatedVisibility(
-                                visible = frequency == RepaymentFrequency.BI_MONTHLY,
+                                visible = isShortTerm,
                                 enter = expandVertically(tween(200)) + fadeIn(tween(180)),
                                 exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(BiMonthlyRule.FIXED_15_END, BiMonthlyRule.DISBURSEMENT_PLUS_15).forEach { rule ->
-                                        val selected = biMonthlyRule == rule
-                                        Row(
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Surface(
+                                            onClick = { activeDatePickerTarget = CreateLoanDatePickerTarget.START },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            border = BorderStroke(1.dp, ledgerColors.hairline),
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 52.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(
-                                                    if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                                )
-                                                .clickable { biMonthlyRule = rule }
-                                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                                .testTag("bimonthly_rule_${rule.name.lowercase()}"),
-                                            verticalAlignment = Alignment.CenterVertically,
+                                                .weight(1f)
+                                                .heightIn(min = 56.dp)
+                                                .testTag("disbursement_date_picker_button"),
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(3.dp)
-                                                    .height(28.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (selected) MaterialTheme.colorScheme.primary
-                                                        else ledgerColors.hairline
-                                                    )
-                                            )
-                                            Spacer(modifier = Modifier.width(12.dp))
-                                            Column {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
                                                 Text(
-                                                    text = rule.label,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (selected) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.onBackground,
+                                                    text = "START DATE",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                                 Text(
-                                                    text = rule.description,
-                                                    style = MaterialTheme.typography.bodySmall,
+                                                    text = disbursementDate.toShortDisplayString(),
+                                                    style = MonoFigureSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            onClick = { activeDatePickerTarget = CreateLoanDatePickerTarget.DUE },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            border = BorderStroke(
+                                                width = 1.dp,
+                                                color = if (isShortTermRangeValid) ledgerColors.hairline else ledgerColors.overdueInk.copy(alpha = 0.7f),
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 56.dp)
+                                                .testTag("custom_due_date_picker_button"),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                Text(
+                                                    text = "DUE DATE",
+                                                    style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Text(
+                                                    text = customDueDate.toShortDisplayString(),
+                                                    style = MonoFigureSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (isShortTermRangeValid) MaterialTheme.colorScheme.primary else ledgerColors.overdueInk,
                                                 )
                                             }
                                         }
                                     }
-                                }
-                            }
 
-                            // Direct Calendar Date Picker (Past or Future)
-                            Surface(
-                                onClick = { showDatePickerDialog = true },
-                                shape = RoundedCornerShape(14.dp),
-                                color = ledgerColors.glassFill,
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    brush = Brush.verticalGradient(
-                                        listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
-                                    ),
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .testTag("disbursement_date_picker_button"),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.EditCalendar,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Column {
-                                            Text(
-                                                text = "Disbursement Date",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Text(
-                                                text = "Tap to pick past or future date",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                        items(listOf(7, 14, 21, 29), key = { it }) { days ->
+                                            val selectedPreset = shortTermDays == days.toLong()
+                                            FilterChip(
+                                                selected = selectedPreset,
+                                                onClick = {
+                                                    customDueDateIso = disbursementDate.plusDays(days).toIsoString()
+                                                    validationError = null
+                                                },
+                                                label = { Text("+${days}d") },
+                                                shape = chipShape,
+                                                colors = chipColors,
+                                                modifier = Modifier.testTag("short_term_preset_${days}d"),
                                             )
                                         }
                                     }
-                                    Text(
-                                        text = disbursementDate.toDisplayString(),
-                                        style = MonoFigureSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
+
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isShortTermRangeValid) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                        } else {
+                                            ledgerColors.overdueInk.copy(alpha = 0.14f)
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = if (isShortTermRangeValid) {
+                                                val unit = if (shortTermDays == 1L) "day" else "days"
+                                                "${disbursementDate.toShortDisplayString()} → ${customDueDate.toShortDisplayString()} · $shortTermDays $unit · Single payment"
+                                            } else {
+                                                "Pick a due date 1 to 30 days after ${disbursementDate.toShortDisplayString()}"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isShortTermRangeValid) MaterialTheme.colorScheme.primary else ledgerColors.overdueInk,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            AnimatedVisibility(
+                                visible = !isShortTerm,
+                                enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                                exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        listOf(RepaymentFrequency.MONTHLY, RepaymentFrequency.BI_MONTHLY).forEach { freq ->
+                                            FilterChip(
+                                                selected = frequency == freq,
+                                                onClick = { frequency = freq },
+                                                label = { Text(freq.label) },
+                                                shape = chipShape,
+                                                colors = chipColors,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("frequency_${freq.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+
+                                    AnimatedVisibility(
+                                        visible = frequency == RepaymentFrequency.BI_MONTHLY,
+                                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                                        exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            listOf(BiMonthlyRule.FIXED_15_END, BiMonthlyRule.DISBURSEMENT_PLUS_15).forEach { rule ->
+                                                val selected = biMonthlyRule == rule
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 52.dp)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(
+                                                            if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                                        )
+                                                        .clickable { biMonthlyRule = rule }
+                                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                                        .testTag("bimonthly_rule_${rule.name.lowercase()}"),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(3.dp)
+                                                            .height(28.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                if (selected) MaterialTheme.colorScheme.primary
+                                                                else ledgerColors.hairline
+                                                            )
+                                                    )
+                                                    Spacer(modifier = Modifier.width(12.dp))
+                                                    Column {
+                                                        Text(
+                                                            text = rule.label,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                            color = if (selected) MaterialTheme.colorScheme.primary
+                                                            else MaterialTheme.colorScheme.onBackground,
+                                                        )
+                                                        Text(
+                                                            text = rule.description,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Direct Calendar Date Picker (Past or Future)
+                                    Surface(
+                                        onClick = { activeDatePickerTarget = CreateLoanDatePickerTarget.START },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(1.dp, ledgerColors.hairline),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp)
+                                            .testTag("disbursement_date_picker_button"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.EditCalendar,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Column {
+                                                    Text(
+                                                        text = "Disbursement Date",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                    Text(
+                                                        text = "Tap to pick past or future date",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = disbursementDate.toDisplayString(),
+                                                style = MonoFigureSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
@@ -779,13 +944,8 @@ fun CreateLoanScreen(
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
-                                    color = ledgerColors.glassFill,
-                                    border = BorderStroke(
-                                        width = 1.dp,
-                                        brush = Brush.verticalGradient(
-                                            listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
-                                        ),
-                                    ),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, ledgerColors.hairline),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(
@@ -944,6 +1104,8 @@ fun CreateLoanScreen(
                                         validationError = "Specify the funding source (max 20 characters)."
                                     principalCents <= 0L ->
                                         validationError = "Enter a valid principal amount."
+                                    isShortTerm && !isShortTermRangeValid ->
+                                        validationError = "Due date must be 1 to 30 days after the start date."
                                     else -> {
                                         validationError = null
                                         onSubmitLoan(
@@ -954,9 +1116,9 @@ fun CreateLoanScreen(
                                             principalCents,
                                             interestType,
                                             interestRateBps,
-                                            durationMonths,
-                                            frequency,
-                                            if (frequency == RepaymentFrequency.BI_MONTHLY) biMonthlyRule else BiMonthlyRule.NONE,
+                                            if (isShortTerm) 0 else durationMonths,
+                                            if (isShortTerm) RepaymentFrequency.ONE_TIME else frequency,
+                                            if (!isShortTerm && frequency == RepaymentFrequency.BI_MONTHLY) biMonthlyRule else BiMonthlyRule.NONE,
                                             disbursementDate,
                                             lateFeeType,
                                             lateFeeValue,
@@ -964,6 +1126,7 @@ fun CreateLoanScreen(
                                             customSourceInput.trim().take(FundingSource.MAX_CUSTOM_LABEL_LENGTH),
                                             nativeInterestType,
                                             nativeInterestRateBps,
+                                            if (isShortTerm) customDueDate else null,
                                         )
                                     }
                                 }
@@ -996,29 +1159,59 @@ fun CreateLoanScreen(
         }
     }
 
-    if (showDatePickerDialog) {
+    val pickerTarget = activeDatePickerTarget
+    if (pickerTarget != null) {
+        val initialMillis = if (pickerTarget == CreateLoanDatePickerTarget.START) {
+            disbursementDate.toUtcMillis()
+        } else {
+            customDueDate.toUtcMillis()
+        }
         val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = disbursementDate.toUtcMillis(),
+            initialSelectedDateMillis = initialMillis,
         )
         DatePickerDialog(
-            onDismissRequest = { showDatePickerDialog = false },
+            onDismissRequest = { activeDatePickerTarget = null },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(
                         onClick = {
-                            disbursementDateIso = LedgerDate.today().toIsoString()
-                            showDatePickerDialog = false
+                            if (pickerTarget == CreateLoanDatePickerTarget.START) {
+                                val today = LedgerDate.today()
+                                disbursementDateIso = today.toIsoString()
+                                if (isShortTerm) {
+                                    val span = today.daysUntil(customDueDate)
+                                    if (span !in ScheduleGenerator.MIN_SHORT_TERM_DAYS..ScheduleGenerator.MAX_SHORT_TERM_DAYS) {
+                                        customDueDateIso = today.plusDays(14).toIsoString()
+                                    }
+                                }
+                            } else {
+                                customDueDateIso = disbursementDate.plusDays(14).toIsoString()
+                            }
+                            validationError = null
+                            activeDatePickerTarget = null
                         },
                         modifier = Modifier.testTag("date_picker_today_button"),
                     ) {
-                        Text("Today")
+                        Text(if (pickerTarget == CreateLoanDatePickerTarget.START) "Today" else "+14d")
                     }
                     TextButton(
                         onClick = {
                             datePickerState.selectedDateMillis?.let { millis ->
-                                disbursementDateIso = LedgerDate.fromUtcMillis(millis).toIsoString()
+                                val picked = LedgerDate.fromUtcMillis(millis)
+                                if (pickerTarget == CreateLoanDatePickerTarget.START) {
+                                    disbursementDateIso = picked.toIsoString()
+                                    if (isShortTerm) {
+                                        val span = picked.daysUntil(customDueDate)
+                                        if (span !in ScheduleGenerator.MIN_SHORT_TERM_DAYS..ScheduleGenerator.MAX_SHORT_TERM_DAYS) {
+                                            customDueDateIso = picked.plusDays(14).toIsoString()
+                                        }
+                                    }
+                                } else {
+                                    customDueDateIso = picked.toIsoString()
+                                }
+                                validationError = null
                             }
-                            showDatePickerDialog = false
+                            activeDatePickerTarget = null
                         },
                         modifier = Modifier.testTag("date_picker_confirm_button"),
                     ) {
@@ -1027,7 +1220,7 @@ fun CreateLoanScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePickerDialog = false }) {
+                TextButton(onClick = { activeDatePickerTarget = null }) {
                     Text("Cancel")
                 }
             },

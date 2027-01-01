@@ -260,9 +260,21 @@ class RoomLedgerRepository(
         fundingSourceCustom: String = "",
         nativeInterestType: InterestType = InterestType.ZERO_INTEREST,
         nativeInterestRateBps: Int = 0,
+        customDueDate: LedgerDate? = null,
     ): Result<String> = runSafe {
         require(principalCents > 0L) { "Principal amount must be greater than ₱0.00." }
-        require(durationMonths in 1..6) { "Duration must be between 1 and 6 months." }
+        val isShortTerm = durationMonths == 0 || frequency == RepaymentFrequency.ONE_TIME
+        val effectiveDurationMonths = if (isShortTerm) 0 else durationMonths
+        val effectiveFrequency = if (isShortTerm) RepaymentFrequency.ONE_TIME else frequency
+        if (isShortTerm) {
+            val dueDate = requireNotNull(customDueDate) { "Please pick a due date for loans under 1 month." }
+            val termDays = disbursementDate.daysUntil(dueDate)
+            require(termDays in ScheduleGenerator.MIN_SHORT_TERM_DAYS..ScheduleGenerator.MAX_SHORT_TERM_DAYS) {
+                "Custom date range must be between 1 and 30 days."
+            }
+        } else {
+            require(effectiveDurationMonths in 1..6) { "Duration must be between 1 and 6 months." }
+        }
         require(interestRateBps in 0..100_000) { "Interest rate out of range." }
         require(nativeInterestRateBps in 0..100_000) { "Native interest rate out of range." }
         require(lateFeeValue in 0L..100_000_000L) { "Late fee value out of range." }
@@ -280,7 +292,7 @@ class RoomLedgerRepository(
             fundingSource.displayLabel
         }
 
-        val effectiveBiRule = if (frequency == RepaymentFrequency.BI_MONTHLY) {
+        val effectiveBiRule = if (effectiveFrequency == RepaymentFrequency.BI_MONTHLY) {
             if (biMonthlyRule == BiMonthlyRule.NONE) BiMonthlyRule.FIXED_15_END else biMonthlyRule
         } else {
             BiMonthlyRule.NONE
@@ -290,12 +302,13 @@ class RoomLedgerRepository(
             principalCents = principalCents,
             interestType = interestType,
             interestRateBps = interestRateBps,
-            durationMonths = durationMonths,
-            frequency = frequency,
+            durationMonths = effectiveDurationMonths,
+            frequency = effectiveFrequency,
             biMonthlyRule = effectiveBiRule,
             disbursementDate = disbursementDate,
             nativeInterestType = nativeInterestType,
             nativeInterestRateBps = nativeInterestRateBps,
+            customDueDate = if (isShortTerm) customDueDate else null,
         )
 
         val now = System.currentTimeMillis()
@@ -335,8 +348,8 @@ class RoomLedgerRepository(
                     principalCents = principalCents,
                     interestType = interestType.name,
                     interestRateBps = interestRateBps,
-                    durationMonths = durationMonths,
-                    frequency = frequency.name,
+                    durationMonths = effectiveDurationMonths,
+                    frequency = effectiveFrequency.name,
                     biMonthlyRule = effectiveBiRule.name,
                     disbursementDateIso = disbursementDate.toIsoString(),
                     lateFeeType = lateFeeType.name,
@@ -380,7 +393,13 @@ class RoomLedgerRepository(
             }
             dao.insertInstallments(instEntities)
 
-            val freqLabel = if (frequency == RepaymentFrequency.MONTHLY) "monthly" else "bi-monthly"
+            val termSummary = if (isShortTerm && customDueDate != null) {
+                val days = disbursementDate.daysUntil(customDueDate)
+                "${disbursementDate.toShortDisplayString()}–${customDueDate.toShortDisplayString()} · ${days}d, 1 payment"
+            } else {
+                val freqLabel = if (effectiveFrequency == RepaymentFrequency.MONTHLY) "monthly" else "bi-monthly"
+                "${effectiveDurationMonths}m $freqLabel, ${schedule.installmentCount} installments"
+            }
             val splitSuffix = if (schedule.nativeInterestCents > 0L) {
                 " · Source payback ${CurrencyFormatter.formatPhp(schedule.sourcePaybackCents)}, My income ${CurrencyFormatter.formatPhp(schedule.myInterestCents)}"
             } else {
@@ -393,7 +412,7 @@ class RoomLedgerRepository(
                     borrowerName = borrowerName,
                     actionType = AuditActionType.LOAN_CREATED.name,
                     amountCents = schedule.totalPayableCents,
-                    summary = "Issued ${CurrencyFormatter.formatPhp(principalCents)} to $borrowerName via $effectiveSourceLabel (${durationMonths}m $freqLabel, ${schedule.installmentCount} installments$splitSuffix).",
+                    summary = "Issued ${CurrencyFormatter.formatPhp(principalCents)} to $borrowerName via $effectiveSourceLabel ($termSummary$splitSuffix).",
                     createdAtMillis = now,
                 )
             )

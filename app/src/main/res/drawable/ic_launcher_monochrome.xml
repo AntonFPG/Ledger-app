@@ -4,16 +4,15 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Clean single-color silhouette for Android 13+ themed icons (inside 66dp safe zone) -->
-    <!-- Ledger card with ledger line cutouts (evenOdd) and exact circular notch around badge -->
+    <!-- Single-color monochrome silhouette matching the refined minimalist "S" mark + accent dot -->
+    <path
+        android:pathData="M62.5,41.5 C62.5,37.2 58.2,35.5 52.0,35.5 C45.4,35.5 40.5,38.8 40.5,44.2 C40.5,50.0 46.0,52.0 52.0,54.0 C58.0,56.0 63.5,58.6 63.5,65.2 C63.5,71.2 58.5,74.5 51.5,74.5 C45.0,74.5 40.5,71.8 40.0,67.2"
+        android:strokeWidth="9.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeColor="#FFFFFF"
+        android:fillColor="#00000000" />
     <path
         android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M42.5,30 H65.5 A7.5,7.5 0 0 1 73,37.5 V57.31 A11.8,11.8 0 0 0 59.33,76 H42.5 A7.5,7.5 0 0 1 35,68.5 V37.5 A7.5,7.5 0 0 1 42.5,30 Z M43.2,39 H55.2 A2,2 0 0 1 55.2,43 H43.2 A2,2 0 0 1 43.2,39 Z M42.7,48.5 H64.8 A1.5,1.5 0 0 1 64.8,51.5 H42.7 A1.5,1.5 0 0 1 42.7,48.5 Z M42.7,55.5 H56.5 A1.5,1.5 0 0 1 56.5,58.5 H42.7 A1.5,1.5 0 0 1 42.7,55.5 Z" />
-
-    <!-- Badge circle with checkmark cutout -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M68,58.5 A9.5,9.5 0 1 1 67.99,58.5 Z M62.9,67.3 L66.9,71.2 L73.4,63.9 L71.6,62.3 L66.8,67.7 L64.6,65.5 Z" />
+        android:pathData="M71.5,36.5 m-4.9,0 a4.9,4.9 0 1,0 9.8,0 a4.9,4.9 0 1,0 -9.8,0" />
 </vector>

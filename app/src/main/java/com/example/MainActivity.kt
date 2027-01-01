@@ -32,10 +32,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -87,8 +95,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.RoomLedgerRepository
-import com.example.ui.components.AmbientGlassBackground
-import com.example.ui.components.GlassSurface
+import com.example.ui.components.flatAccentGradient
+import com.example.ui.components.rememberAnimationsEnabled
+import com.example.ui.theme.PrimaryAccentCobalt
 import com.example.ui.screens.AuditLogScreen
 import com.example.ui.screens.BorrowersScreen
 import com.example.ui.screens.CreateLoanScreen
@@ -151,30 +160,25 @@ fun SledgerApp() {
         },
     )
 
-    val isDarkTheme by mainViewModel.isDarkTheme.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    DisposableEffect(isDarkTheme) {
+    DisposableEffect(Unit) {
         val activity = context as? ComponentActivity
         if (activity != null) {
-            val barStyle = if (isDarkTheme) {
-                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-            } else {
-                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-            }
+            val barStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
             activity.enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         }
         onDispose {}
     }
 
-    InkLedgerTheme(darkTheme = isDarkTheme) {
+    InkLedgerTheme(darkTheme = true) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
         ) {
             SledgerShell(
                 mainViewModel = mainViewModel,
-                isDarkTheme = isDarkTheme,
+                isDarkTheme = true,
             )
         }
     }
@@ -204,6 +208,9 @@ private fun SledgerShell(
 
     val showTopLevelChrome = currentRoute in TOP_LEVEL_TABS.map { it.route }
 
+    val animationsEnabled = rememberAnimationsEnabled()
+    val transMs = if (animationsEnabled) 240 else 0
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isExpanded = maxWidth >= 600.dp
 
@@ -215,7 +222,11 @@ private fun SledgerShell(
             }
         }
 
-        AmbientGlassBackground {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
             Scaffold(
                 contentWindowInsets = WindowInsets.statusBars,
                 snackbarHost = {
@@ -223,10 +234,10 @@ private fun SledgerShell(
                         hostState = snackbarHostState,
                         modifier = Modifier
                             .navigationBarsPadding()
-                            .padding(bottom = if (showTopLevelChrome && !isExpanded) 84.dp else 12.dp),
+                            .padding(bottom = if (showTopLevelChrome && !isExpanded) 78.dp else 12.dp),
                     )
                 },
-                containerColor = Color.Transparent,
+                containerColor = MaterialTheme.colorScheme.background,
             ) { innerPadding ->
                 Box(
                     modifier = Modifier
@@ -236,7 +247,7 @@ private fun SledgerShell(
                     Row(modifier = Modifier.fillMaxSize()) {
                         if (showTopLevelChrome && isExpanded) {
                             NavigationRail(
-                                containerColor = LocalLedgerColors.current.glassFillStrong,
+                                containerColor = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier.navigationBarsPadding(),
                             ) {
                             Spacer(modifier = Modifier.height(12.dp))
@@ -299,10 +310,18 @@ private fun SledgerShell(
                             NavHost(
                                 navController = navController,
                                 startDestination = ROUTE_DASHBOARD,
-                                enterTransition = { fadeIn(animationSpec = tween(220)) },
-                                exitTransition = { fadeOut(animationSpec = tween(160)) },
-                                popEnterTransition = { fadeIn(animationSpec = tween(200)) },
-                                popExitTransition = { fadeOut(animationSpec = tween(160)) },
+                                enterTransition = {
+                                    slideInHorizontally(tween(transMs)) { it / 10 } + fadeIn(tween(transMs))
+                                },
+                                exitTransition = {
+                                    slideOutHorizontally(tween(transMs)) { -it / 14 } + fadeOut(tween(transMs))
+                                },
+                                popEnterTransition = {
+                                    slideInHorizontally(tween(transMs)) { -it / 14 } + fadeIn(tween(transMs))
+                                },
+                                popExitTransition = {
+                                    slideOutHorizontally(tween(transMs)) { it / 10 } + fadeOut(tween(transMs))
+                                },
                                 modifier = Modifier.fillMaxSize(),
                             ) {
                                 composable(ROUTE_DASHBOARD) {
@@ -387,7 +406,7 @@ private fun SledgerShell(
                                         borrowers = homeData.borrowers,
                                         isBusy = isBusy,
                                         onNavigateBack = { navController.popBackStack() },
-                                        onSubmitLoan = { existingBorrower, newName, newPhone, newNotes, principal, iType, rateBps, duration, freq, biRule, disbDate, feeType, feeVal, fundSource, customSource, nativeType, nativeRateBps ->
+                                        onSubmitLoan = { existingBorrower, newName, newPhone, newNotes, principal, iType, rateBps, duration, freq, biRule, disbDate, feeType, feeVal, fundSource, customSource, nativeType, nativeRateBps, customDue ->
                                             mainViewModel.createLoan(
                                                 existingBorrower = existingBorrower,
                                                 newBorrowerName = newName,
@@ -406,6 +425,7 @@ private fun SledgerShell(
                                                 fundingSourceCustom = customSource,
                                                 nativeInterestType = nativeType,
                                                 nativeInterestRateBps = nativeRateBps,
+                                                customDueDate = customDue,
                                             ) { result ->
                                                 result.onSuccess { createdLoanId ->
                                                     navController.navigate("loan_detail/$createdLoanId") {
@@ -421,10 +441,18 @@ private fun SledgerShell(
                                     route = ROUTE_LOAN_DETAIL,
                                     arguments = listOf(navArgument("loanId") { type = NavType.StringType }),
                                     enterTransition = {
-                                        slideInHorizontally(tween(240)) { it / 4 } + fadeIn(tween(220))
+                                        scaleIn(initialScale = 0.94f, animationSpec = tween(transMs)) +
+                                            slideInHorizontally(tween(transMs)) { it / 8 } +
+                                            fadeIn(tween(transMs))
+                                    },
+                                    exitTransition = {
+                                        scaleOut(targetScale = 0.96f, animationSpec = tween(transMs)) +
+                                            fadeOut(tween(transMs))
                                     },
                                     popExitTransition = {
-                                        slideOutHorizontally(tween(200)) { it / 4 } + fadeOut(tween(180))
+                                        scaleOut(targetScale = 0.94f, animationSpec = tween(transMs)) +
+                                            slideOutHorizontally(tween(transMs)) { it / 8 } +
+                                            fadeOut(tween(transMs))
                                     },
                                 ) { backStackEntry ->
                                     val loanId = backStackEntry.arguments?.getString("loanId") ?: ""
@@ -458,16 +486,13 @@ private fun SledgerShell(
                 }
                 }
 
-                // Floating Rounded Bottom Navigation Dock (Compact screens)
+                // Flat Minimalist Dark Bottom Navigation Bar with Sliding Accent Indicator
                 if (showTopLevelChrome && !isExpanded) {
-                    FloatingNavigationDock(
+                    FlatSlidingBottomBar(
                         tabs = TOP_LEVEL_TABS,
                         currentRoute = currentRoute,
                         onSelectTab = navigateTopLevel,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
             }
@@ -477,85 +502,116 @@ private fun SledgerShell(
 }
 
 @Composable
-private fun FloatingNavigationDock(
+private fun FlatSlidingBottomBar(
     tabs: List<TopLevelTab>,
     currentRoute: String?,
     onSelectTab: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dockShape = RoundedCornerShape(28.dp)
+    val ledgerColors = LocalLedgerColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
+    val accentGradient = remember { flatAccentGradient(PrimaryAccentCobalt, Color(0xFF38BDF8)) }
 
-    GlassSurface(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 460.dp),
-        shape = dockShape,
-        shadowElevation = 14.dp,
-        strong = true,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            .background(MaterialTheme.colorScheme.surface)
+            .navigationBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        HorizontalDivider(color = ledgerColors.hairline, thickness = 1.dp)
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .padding(horizontal = 8.dp),
         ) {
-            tabs.forEach { tab ->
-                val selected = currentRoute == tab.route
-                val pillColor by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f) else Color.Transparent,
-                    animationSpec = tween(200),
-                    label = "dockPill_${tab.route}",
-                )
-                val iconColor by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(200),
-                    label = "dockIcon_${tab.route}",
-                )
-                val textColor by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(200),
-                    label = "dockText_${tab.route}",
-                )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.08f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                    label = "dockScale_${tab.route}",
-                )
+            val tabWidth = maxWidth / tabs.size.toFloat()
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * selectedIndex,
+                animationSpec = if (animationsEnabled) {
+                    spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
+                } else {
+                    tween(0)
+                },
+                label = "navSlidingIndicatorOffset",
+            )
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 52.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(pillColor)
-                        .clickable { onSelectTab(tab.route) }
-                        .testTag(tab.testTag),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            // Sliding flat two-stop gradient indicator bar at top of selected tab
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset + (tabWidth - 36.dp) / 2f)
+                    .width(36.dp)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(accentGradient),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEach { tab ->
+                    val selected = currentRoute == tab.route
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val iconColor by animateColorAsState(
+                        targetValue = if (selected) ledgerColors.activeInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(if (animationsEnabled) 200 else 0),
+                        label = "navIcon_${tab.route}",
+                    )
+                    val textColor by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(if (animationsEnabled) 200 else 0),
+                        label = "navText_${tab.route}",
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = when {
+                            isPressed && animationsEnabled -> 0.92f
+                            selected -> 1.12f
+                            else -> 1f
+                        },
+                        animationSpec = if (animationsEnabled) {
+                            spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
+                        } else {
+                            tween(0)
+                        },
+                        label = "navScale_${tab.route}",
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onSelectTab(tab.route) },
+                            )
+                            .testTag(tab.testTag),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = stringResource(tab.labelResId),
-                            tint = iconColor,
-                            modifier = Modifier
-                                .size(21.dp)
-                                .scale(iconScale),
-                        )
-                        Text(
-                            text = stringResource(tab.labelResId),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = stringResource(tab.labelResId),
+                                tint = iconColor,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .scale(iconScale),
+                            )
+                            Text(
+                                text = stringResource(tab.labelResId),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

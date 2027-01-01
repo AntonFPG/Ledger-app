@@ -77,6 +77,7 @@ import com.example.ui.components.FundingSourceTag
 import com.example.ui.components.LedgerStatusStamp
 import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.SledgerCard
+import com.example.ui.components.AnimatedArcProgress
 import com.example.ui.components.SledgerEmptyStateCard
 import com.example.ui.components.SledgerFilterPill
 import com.example.ui.components.SledgerScreenHeader
@@ -501,12 +502,41 @@ private fun UnifiedPortfolioCard(
                 }
             }
 
-            AnimatedPhpAmount(
-                amountCents = summary.totalCollectibleCents,
-                style = MonoFigureLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.testTag("dashboard_total_collectible"),
-            )
+            val portfolioCollectedRatio = if (summary.totalAllLoansCents > 0L) {
+                (summary.totalCollectedCents.toFloat() / summary.totalAllLoansCents.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val pctLabel = "${(portfolioCollectedRatio * 100f).roundToInt()}%"
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AnimatedPhpAmount(
+                        amountCents = summary.totalCollectibleCents,
+                        style = MonoFigureLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.testTag("dashboard_total_collectible"),
+                    )
+                    Text(
+                        text = if (summary.totalAllLoansCents > 0L) "$pctLabel collected overall" else "No loans yet",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (summary.totalAllLoansCents > 0L) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    AnimatedArcProgress(
+                        progress = portfolioCollectedRatio,
+                        size = 64.dp,
+                        strokeWidth = 6.dp,
+                        centerLabel = pctLabel,
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -534,16 +564,8 @@ private fun UnifiedPortfolioCard(
 
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = ledgerColors.glassFill,
-                border = BorderStroke(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            ledgerColors.glassBorderTop,
-                            ledgerColors.glassBorderBottom,
-                        ),
-                    ),
-                ),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, ledgerColors.hairline),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -732,29 +754,11 @@ private fun PortfolioMetricTile(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = ledgerColors.glassFill,
-        border = BorderStroke(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-                listOf(
-                    ledgerColors.glassBorderTop,
-                    ledgerColors.glassBorderBottom,
-                ),
-            ),
-        ),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, ledgerColors.hairline),
     ) {
         Column(
-            modifier = Modifier
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to ledgerColors.glassHighlightTop.copy(alpha = 0.45f),
-                            0.35f to Color.Transparent,
-                            1.0f to Color.Transparent,
-                        ),
-                    ),
-                )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
@@ -857,7 +861,6 @@ private fun LoanSummaryCard(
     val daysToNext = dueDate?.let { today.daysUntil(it) }
     val isDueSoon = !loan.locked && !loan.parsedStatus.isClosed && !isOverdue && daysToNext != null && daysToNext in 0L..7L
 
-    val freqText = if (loan.parsedFrequency == RepaymentFrequency.MONTHLY) "Monthly" else "Bi-Monthly"
     val nextDueFormatted = dueDate?.toShortDisplayString()
 
     val (badgeLabel, badgeTone, progressColor) = when {
@@ -868,16 +871,33 @@ private fun LoanSummaryCard(
         else -> Triple("Active", StampTone.ACTIVE, ledgerColors.activeInk)
     }
 
-    val subtitle = buildString {
-        append("${loan.durationMonths}m $freqText · ${loan.paidInstallmentCount}/${loan.installmentCount}")
-        if (!loan.locked && !loan.parsedStatus.isClosed && nextDueFormatted != null) {
-            append(" · Due $nextDueFormatted")
+    val subtitle = if (loan.isShortTerm) {
+        val disb = LedgerDate.parseOrNull(loan.disbursementDateIso)
+        if (disb != null && dueDate != null) {
+            val days = disb.daysUntil(dueDate)
+            "${days}d · ${disb.toShortDisplayString()}–${dueDate.toShortDisplayString()}"
+        } else {
+            buildString {
+                append("<1m · ${loan.paidInstallmentCount}/${loan.installmentCount}")
+                if (!loan.locked && !loan.parsedStatus.isClosed && nextDueFormatted != null) {
+                    append(" · Due $nextDueFormatted")
+                }
+            }
+        }
+    } else {
+        val freqText = if (loan.parsedFrequency == RepaymentFrequency.MONTHLY) "Monthly" else "Bi-Monthly"
+        buildString {
+            append("${loan.durationMonths}m $freqText · ${loan.paidInstallmentCount}/${loan.installmentCount}")
+            if (!loan.locked && !loan.parsedStatus.isClosed && nextDueFormatted != null) {
+                append(" · Due $nextDueFormatted")
+            }
         }
     }
 
     SledgerCard(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
+        accentBarColor = fundingSourceColor(loan.parsedFundingSource),
         contentPadding = PaddingValues(16.dp),
         modifier = modifier.testTag("loan_card_${loan.id}"),
     ) {

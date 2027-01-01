@@ -73,7 +73,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -104,6 +103,7 @@ import com.example.domain.PaymentAllocator
 import com.example.domain.RepaymentFrequency
 import com.example.domain.ScheduleGenerator
 import com.example.domain.SmartPaymentMode
+import com.example.ui.components.AnimatedCheckmarkBadge
 import com.example.ui.components.AnimatedPhpAmount
 import com.example.ui.components.AnimatedProgressTrack
 import com.example.ui.components.FundingSourceTag
@@ -267,7 +267,11 @@ fun LoanDetailScreen(
                             item(key = "contract_sheet") {
                                 StaggeredReveal(index = 0) {
                                     Box(modifier = Modifier.fillMaxWidth()) {
-                                        UnifiedLoanSummaryCard(loan = loan, today = today)
+                                        UnifiedLoanSummaryCard(
+                                            loan = loan,
+                                            today = today,
+                                            singleDueDateIso = detail.installments.firstOrNull()?.dueDateIso,
+                                        )
                                         PaymentCelebrationBurst(
                                             trigger = celebrationEvent,
                                             onFinished = { viewModel.clearCelebration() },
@@ -739,7 +743,7 @@ fun LoanDetailScreen(
                             AlertDialog(
                                 onDismissRequest = { if (!isMutating) deleteLoanDialogVisible = false },
                                 shape = RoundedCornerShape(22.dp),
-                                containerColor = ledgerColors.glassFillStrong,
+                                containerColor = MaterialTheme.colorScheme.surface,
                                 title = {
                                     Text("Delete Loan?", style = MaterialTheme.typography.headlineSmall)
                                 },
@@ -789,9 +793,17 @@ fun LoanDetailScreen(
 }
 
 @Composable
-private fun UnifiedLoanSummaryCard(loan: Loan, today: LedgerDate) {
+private fun UnifiedLoanSummaryCard(
+    loan: Loan,
+    today: LedgerDate,
+    singleDueDateIso: String? = null,
+) {
     val ledgerColors = LocalLedgerColors.current
-    val freqLabel = if (loan.parsedFrequency == RepaymentFrequency.MONTHLY) "Monthly" else "Bi-Monthly"
+    val freqLabel = when {
+        loan.isShortTerm -> "Custom Range"
+        loan.parsedFrequency == RepaymentFrequency.MONTHLY -> "Monthly"
+        else -> "Bi-Monthly"
+    }
     val (stampLabel, stampTone, barColor) = when {
         loan.locked || loan.parsedStatus.isClosed -> Triple(loan.parsedStatus.displayLabel, StampTone.SEALED, ledgerColors.sealedInk)
         loan.parsedStatus == LoanStatus.PENDING_VERIFICATION -> Triple("Pending Seal", StampTone.PENDING, ledgerColors.pendingInk)
@@ -833,13 +845,8 @@ private fun UnifiedLoanSummaryCard(loan: Loan, today: LedgerDate) {
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = ledgerColors.glassFill,
-                border = BorderStroke(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(ledgerColors.glassBorderTop, ledgerColors.glassBorderBottom),
-                    ),
-                ),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, ledgerColors.hairline),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -901,10 +908,19 @@ private fun UnifiedLoanSummaryCard(loan: Loan, today: LedgerDate) {
                         value = "${CurrencyFormatter.formatPhp(loan.totalPaidCents)} / ${CurrencyFormatter.formatPhp(loan.totalDueWithFeesCents)}",
                         valueColor = if (loan.totalPaidCents > 0L) ledgerColors.sealedInk else MaterialTheme.colorScheme.onSurface,
                     )
-                    DetailPairRow(
-                        "Terms",
-                        "${loan.durationMonths}m $freqLabel · ${LedgerDate.parseOrNull(loan.disbursementDateIso)?.toShortDisplayString() ?: loan.disbursementDateIso}",
-                    )
+                    val termsValue = if (loan.isShortTerm) {
+                        val disb = LedgerDate.parseOrNull(loan.disbursementDateIso)
+                        val due = LedgerDate.parseOrNull(singleDueDateIso)
+                        if (disb != null && due != null) {
+                            val days = disb.daysUntil(due)
+                            "${disb.toShortDisplayString()} – ${due.toShortDisplayString()} (${days}d)"
+                        } else {
+                            "Custom Range · ${LedgerDate.parseOrNull(loan.disbursementDateIso)?.toShortDisplayString() ?: loan.disbursementDateIso}"
+                        }
+                    } else {
+                        "${loan.durationMonths}m $freqLabel · ${LedgerDate.parseOrNull(loan.disbursementDateIso)?.toShortDisplayString() ?: loan.disbursementDateIso}"
+                    }
+                    DetailPairRow("Terms", termsValue)
                 }
             }
         }
@@ -942,13 +958,17 @@ private fun UnifiedSealedCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                AnimatedCheckmarkBadge(
+                    color = ledgerColors.sealedInk,
+                    size = 28.dp,
+                )
                 Icon(
                     imageVector = Icons.Rounded.Lock,
                     contentDescription = stringResource(R.string.cd_locked_loan),
                     tint = ledgerColors.sealedInk,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                 )
                 Text(
                     text = "SEALED · ${formatTimestampShort(loan.verifiedAtMillis)}",
@@ -1240,7 +1260,7 @@ private fun RecordPaymentDialog(
     AlertDialog(
         onDismissRequest = { if (!isMutating) onDismiss() },
         shape = RoundedCornerShape(22.dp),
-        containerColor = LocalLedgerColors.current.glassFillStrong,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
                 text = "Installment #${installment.sequenceNumber}",
@@ -1413,7 +1433,7 @@ private fun EarlyVerdictProposalDialog(
     AlertDialog(
         onDismissRequest = { if (!isMutating) onDismiss() },
         shape = RoundedCornerShape(22.dp),
-        containerColor = LocalLedgerColors.current.glassFillStrong,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(text = verdictType.displayLabel, style = MaterialTheme.typography.headlineSmall)
         },
@@ -1478,7 +1498,7 @@ private fun PostCloseAdjustmentDialog(
     AlertDialog(
         onDismissRequest = { if (!isMutating) onDismiss() },
         shape = RoundedCornerShape(22.dp),
-        containerColor = LocalLedgerColors.current.glassFillStrong,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("Audit Adjustment", style = MaterialTheme.typography.headlineSmall) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

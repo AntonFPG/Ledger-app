@@ -69,6 +69,15 @@ object PaymentAllocator {
         if (open.isEmpty()) return null
 
         val firstOpen = open.first()
+        if (loan.isShortTerm) {
+            return MonthFullTarget(
+                monthNumber = 1,
+                installments = listOf(firstOpen),
+                totalRemainingCents = firstOpen.remainingCents,
+                summaryLabel = "Short-Term · #${firstOpen.sequenceNumber.toString().padStart(2, '0')}",
+            )
+        }
+
         val isMonthly = loan.parsedFrequency == RepaymentFrequency.MONTHLY
         val monthNumber = if (isMonthly) {
             firstOpen.sequenceNumber

@@ -1,92 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 108 108">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="bgGrad" x1="10" y1="6" x2="98" y2="102" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1B328E" />
-      <stop offset="54%" stop-color="#4263EB" />
-      <stop offset="100%" stop-color="#7DD3FC" />
+    <!-- Flat, sharp two-stop linear gradient: cobalt #4263EB -> sky #38BDF8 -->
+    <linearGradient id="accent" x1="351" y1="313" x2="626" y2="721" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4263EB" />
+      <stop offset="1" stop-color="#38BDF8" />
     </linearGradient>
-    <radialGradient id="topGlow" cx="24" cy="18" r="68" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32" />
-      <stop offset="45%" stop-color="#93C5FD" stop-opacity="0.10" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
-    </radialGradient>
-    <radialGradient id="bottomShade" cx="92" cy="92" r="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0E1B54" stop-opacity="0.25" />
-      <stop offset="100%" stop-color="#0E1B54" stop-opacity="0" />
-    </radialGradient>
-    <linearGradient id="lightSweep" x1="16" y1="4" x2="52" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.15" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
-    </linearGradient>
-    <linearGradient id="rearSheetGrad" x1="34" y1="31" x2="71" y2="74" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.40" />
-      <stop offset="100%" stop-color="#E0F2FE" stop-opacity="0.15" />
-    </linearGradient>
-    <linearGradient id="cardGrad" x1="36" y1="30" x2="72" y2="76" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
-      <stop offset="58%" stop-color="#EEF7FF" stop-opacity="0.88" />
-      <stop offset="100%" stop-color="#D8F0FF" stop-opacity="0.78" />
-    </linearGradient>
-    <linearGradient id="cardSheen" x1="54" y1="30" x2="54" y2="44" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.70" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
-    </linearGradient>
-    <linearGradient id="cardRim" x1="54" y1="30" x2="54" y2="76" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
-      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.6" />
-      <stop offset="100%" stop-color="#DBEAFE" stop-opacity="0.25" />
-    </linearGradient>
-    <linearGradient id="headerBarGrad" x1="41.2" y1="41" x2="57.2" y2="41" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1B328E" />
-      <stop offset="100%" stop-color="#4263EB" />
-    </linearGradient>
-    <linearGradient id="badgeGrad" x1="61" y1="60" x2="75" y2="76" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0EA5E9" />
-      <stop offset="100%" stop-color="#1D4ED8" />
-    </linearGradient>
-    <clipPath id="iosClip">
-      <rect x="0" y="0" width="108" height="108" rx="24" ry="24" />
-    </clipPath>
-    <filter id="cardDrop" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="2.5" stdDeviation="2.8" flood-color="#0B184B" flood-opacity="0.26" />
-    </filter>
-    <filter id="badgeDrop" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="1.4" stdDeviation="1.6" flood-color="#0B1745" flood-opacity="0.30" />
-    </filter>
   </defs>
 
-  <g clip-path="url(#iosClip)">
-    <!-- Background gradient -->
-    <rect x="0" y="0" width="108" height="108" fill="url(#bgGrad)" />
-    <rect x="0" y="0" width="108" height="108" fill="url(#topGlow)" />
-    <rect x="0" y="0" width="108" height="108" fill="url(#bottomShade)" />
-    <path d="M-8,38 L66,-12 L100,-12 L-8,72 Z" fill="url(#lightSweep)" />
+  <!-- Flat near-black VaultBackground (#0B0D11) -->
+  <rect width="1024" height="1024" fill="#0B0D11" />
 
-    <!-- Subtle inner rim light -->
-    <rect x="0.8" y="0.8" width="106.4" height="106.4" rx="23.2" ry="23.2" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.2" />
+  <!-- Bold minimalist geometric "S" mark -->
+  <path
+    d="M593,393 C593,353 552,337 493,337 C430,337 384,368 384,419 C384,474 436,493 493,512 C550,531 602,556 602,618 C602,675 555,706 488,706 C427,706 384,681 379,637"
+    fill="none"
+    stroke="url(#accent)"
+    stroke-width="89"
+    stroke-linecap="round"
+    stroke-linejoin="round" />
 
-    <!-- Rear stacked glass sheet -->
-    <g transform="rotate(-7 54 54)">
-      <rect x="33.5" y="31.5" width="38" height="43" rx="7" ry="7" fill="url(#rearSheetGrad)" stroke="rgba(255,255,255,0.40)" stroke-width="0.9" />
-    </g>
-
-    <!-- Primary frosted ledger card -->
-    <g filter="url(#cardDrop)">
-      <rect x="35" y="30" width="38" height="46" rx="7.5" ry="7.5" fill="url(#cardGrad)" />
-      <path d="M42.5,30 H65.5 A7.5,7.5 0 0 1 73,37.5 V44 H35 V37.5 A7.5,7.5 0 0 1 42.5,30 Z" fill="url(#cardSheen)" />
-      <rect x="35" y="30" width="38" height="46" rx="7.5" ry="7.5" fill="none" stroke="url(#cardRim)" stroke-width="1.25" />
-    </g>
-
-    <!-- Ruled ledger lines -->
-    <rect x="41.2" y="39" width="16" height="4" rx="2" fill="url(#headerBarGrad)" />
-    <rect x="41.2" y="48.5" width="25.1" height="3" rx="1.5" fill="#2A47B5" fill-opacity="0.60" />
-    <rect x="41.2" y="55.5" width="19.8" height="3" rx="1.5" fill="#3B5BD6" fill-opacity="0.45" />
-    <rect x="41.2" y="62.5" width="13.5" height="3" rx="1.5" fill="#3B5BD6" fill-opacity="0.32" />
-
-    <!-- Settled checkmark badge -->
-    <g filter="url(#badgeDrop)">
-      <circle cx="68" cy="68" r="9.5" fill="url(#badgeGrad)" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="1.4" />
-      <path d="M63.8,68.2 L66.9,71.2 L72.6,64.8" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-    </g>
-  </g>
+  <!-- Cleanly separated flat sealed-green (#34D399) accent dot -->
+  <circle cx="678" cy="346" r="46" fill="#34D399" />
 </svg>
