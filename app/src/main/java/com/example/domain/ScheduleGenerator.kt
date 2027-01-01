@@ -65,6 +65,18 @@ data class GeneratedLoanSchedule(
         get() = principalCents + nativeInterestCents
 }
 
+data class InstallmentSplit(
+    val principalCents: Long,
+    val nativeInterestCents: Long,
+    val myInterestCents: Long,
+) {
+    val sourcePaybackCents: Long
+        get() = principalCents + nativeInterestCents
+
+    val totalCents: Long
+        get() = principalCents + nativeInterestCents + myInterestCents
+}
+
 /**
  * Deterministic <1-month (1–30 day custom date range) and 1-to-6-month repayment schedule generator
  * supporting One-Time custom range, Monthly (1x/mo), and Bi-Monthly (2x/mo) terms with exact
@@ -216,6 +228,31 @@ object ScheduleGenerator {
             totalPayableCents = totalPayableCents,
             installmentCount = installmentCount,
             installments = drafts,
+        )
+    }
+
+    /**
+     * Splits principal, source native interest, and lender net income across [installmentCount]
+     * terms with exact centavo allocation. Any rounding remainder is absorbed into the final term
+     * so the sum across all installments equals the exact loan totals.
+     */
+    fun splitForInstallment(
+        principalCents: Long,
+        nativeInterestCents: Long,
+        myInterestCents: Long,
+        installmentCount: Int,
+        sequenceNumber: Int,
+    ): InstallmentSplit {
+        val count = installmentCount.coerceAtLeast(1).toLong()
+        val isFinal = sequenceNumber >= count
+        fun share(total: Long): Long {
+            val base = total / count
+            return if (isFinal) base + (total % count) else base
+        }
+        return InstallmentSplit(
+            principalCents = share(principalCents),
+            nativeInterestCents = share(nativeInterestCents),
+            myInterestCents = share(myInterestCents),
         )
     }
 

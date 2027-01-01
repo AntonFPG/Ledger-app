@@ -346,4 +346,44 @@ class ScheduleAndCurrencyUnitTest {
             assertTrue("Expected IllegalArgumentException for $badDue", threw)
         }
     }
+
+    @Test
+    fun splitForInstallmentComputesExactPerTermSharesForBiMonthlyLoan() {
+        // Matches 5m Bi-Monthly (10 terms): ₱20,000 principal, ₱5,000 native, ₱5,000 net -> ₱3,000/term
+        val split = ScheduleGenerator.splitForInstallment(
+            principalCents = 2_000_000L,
+            nativeInterestCents = 500_000L,
+            myInterestCents = 500_000L,
+            installmentCount = 10,
+            sequenceNumber = 1,
+        )
+        assertEquals(200_000L, split.principalCents)
+        assertEquals(50_000L, split.nativeInterestCents)
+        assertEquals(50_000L, split.myInterestCents)
+        assertEquals(250_000L, split.sourcePaybackCents)
+        assertEquals(300_000L, split.totalCents)
+    }
+
+    @Test
+    fun splitForInstallmentAbsorbsCentavoRemaindersIntoFinalTerm() {
+        val principal = 1_000_000L // ₱10,000.00 / 3
+        val native = 100_000L      // ₱1,000.00 / 3
+        val myIncome = 150_001L    // ₱1,500.01 / 3
+        val splits = (1..3).map { seq ->
+            ScheduleGenerator.splitForInstallment(
+                principalCents = principal,
+                nativeInterestCents = native,
+                myInterestCents = myIncome,
+                installmentCount = 3,
+                sequenceNumber = seq,
+            )
+        }
+        assertEquals(principal, splits.sumOf { it.principalCents })
+        assertEquals(native, splits.sumOf { it.nativeInterestCents })
+        assertEquals(myIncome, splits.sumOf { it.myInterestCents })
+        assertEquals(principal + native + myIncome, splits.sumOf { it.totalCents })
+        // First two terms share identical base amounts; final term takes remainder
+        assertEquals(333_333L, splits[0].principalCents)
+        assertEquals(333_334L, splits[2].principalCents)
+    }
 }

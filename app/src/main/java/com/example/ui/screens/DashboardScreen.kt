@@ -951,6 +951,49 @@ private fun LoanSummaryCard(
                 LedgerStatusStamp(label = badgeLabel, tone = badgeTone)
             }
 
+            if (loan.effectiveMyInterestCents > 0L || loan.nativeInterestCents > 0L) {
+                val termCount = loan.installmentCount.coerceAtLeast(1)
+                val isMultiTerm = termCount > 1 && !loan.isShortTerm
+                val termSuffix = when {
+                    !isMultiTerm -> ""
+                    loan.parsedFrequency == RepaymentFrequency.MONTHLY -> "/mo"
+                    else -> "/term"
+                }
+                val perTerm = remember(loan.principalCents, loan.nativeInterestCents, loan.effectiveMyInterestCents, termCount) {
+                    com.example.domain.ScheduleGenerator.splitForInstallment(
+                        principalCents = loan.principalCents,
+                        nativeInterestCents = loan.nativeInterestCents,
+                        myInterestCents = loan.effectiveMyInterestCents,
+                        installmentCount = termCount,
+                        sequenceNumber = 1,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (loan.effectiveMyInterestCents > 0L) {
+                        Text(
+                            text = "Net +${CurrencyFormatter.formatPhp(perTerm.myInterestCents)}$termSuffix",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ledgerColors.sealedInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (loan.nativeInterestCents > 0L) {
+                        Text(
+                            text = "Nat ${CurrencyFormatter.formatPhp(perTerm.nativeInterestCents)}$termSuffix",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = fundingSourceColor(loan.parsedFundingSource),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
             AnimatedProgressTrack(
                 progress = loan.progressFraction,
                 color = progressColor,

@@ -985,6 +985,32 @@ fun CreateLoanScreen(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
                                             val sourceTint = fundingSourceColor(fundingSource)
+                                            val previewCount = liveSchedule.installmentCount.coerceAtLeast(1)
+                                            val isMultiTerm = previewCount > 1 && !isShortTerm
+                                            val isBiMonthly = isMultiTerm && frequency == RepaymentFrequency.BI_MONTHLY && durationMonths > 0
+                                            val termSuffix = when {
+                                                !isMultiTerm -> ""
+                                                frequency == RepaymentFrequency.MONTHLY -> "/mo"
+                                                else -> "/term"
+                                            }
+                                            val perTermSplit = ScheduleGenerator.splitForInstallment(
+                                                principalCents = liveSchedule.principalCents,
+                                                nativeInterestCents = liveSchedule.nativeInterestCents,
+                                                myInterestCents = liveSchedule.myInterestCents,
+                                                installmentCount = previewCount,
+                                                sequenceNumber = 1,
+                                            )
+                                            val perMonthSplit = if (isBiMonthly) {
+                                                ScheduleGenerator.splitForInstallment(
+                                                    principalCents = liveSchedule.principalCents,
+                                                    nativeInterestCents = liveSchedule.nativeInterestCents,
+                                                    myInterestCents = liveSchedule.myInterestCents,
+                                                    installmentCount = durationMonths,
+                                                    sequenceNumber = 1,
+                                                )
+                                            } else {
+                                                null
+                                            }
                                             Column(
                                                 modifier = Modifier.weight(1f),
                                                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1000,9 +1026,25 @@ fun CreateLoanScreen(
                                                     style = MonoFigureSmall,
                                                     color = MaterialTheme.colorScheme.onBackground,
                                                 )
+                                                if (isMultiTerm) {
+                                                    Text(
+                                                        text = buildString {
+                                                            append("${CurrencyFormatter.formatPhp(perTermSplit.sourcePaybackCents)}$termSuffix")
+                                                            if (perMonthSplit != null) {
+                                                                append(" · ${CurrencyFormatter.formatPhp(perMonthSplit.sourcePaybackCents)}/mo")
+                                                            }
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = sourceTint.copy(alpha = 0.85f),
+                                                    )
+                                                }
                                                 if (liveSchedule.nativeInterestCents > 0L) {
                                                     Text(
-                                                        text = "Incl. ${CurrencyFormatter.formatPhp(liveSchedule.nativeInterestCents)} native",
+                                                        text = if (isMultiTerm) {
+                                                            "Native ${CurrencyFormatter.formatPhp(liveSchedule.nativeInterestCents)} (${CurrencyFormatter.formatPhp(perTermSplit.nativeInterestCents)}$termSuffix)"
+                                                        } else {
+                                                            "Incl. ${CurrencyFormatter.formatPhp(liveSchedule.nativeInterestCents)} native"
+                                                        },
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
@@ -1024,7 +1066,16 @@ fun CreateLoanScreen(
                                                     color = ledgerColors.sealedInk,
                                                 )
                                                 Text(
-                                                    text = "My actual interest",
+                                                    text = if (isMultiTerm && liveSchedule.myInterestCents > 0L) {
+                                                        buildString {
+                                                            append("${CurrencyFormatter.formatPhp(perTermSplit.myInterestCents)}$termSuffix")
+                                                            if (perMonthSplit != null) {
+                                                                append(" · ${CurrencyFormatter.formatPhp(perMonthSplit.myInterestCents)}/mo")
+                                                            }
+                                                        }
+                                                    } else {
+                                                        "My actual interest"
+                                                    },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -1033,27 +1084,67 @@ fun CreateLoanScreen(
                                     }
                                 }
 
+                                val sourceTintPreview = fundingSourceColor(fundingSource)
                                 liveSchedule.installments.forEachIndexed { idx, draft ->
                                     if (idx > 0) {
                                         HorizontalDivider(color = ledgerColors.hairline)
                                     }
-                                    Row(
+                                    val draftSplit = ScheduleGenerator.splitForInstallment(
+                                        principalCents = liveSchedule.principalCents,
+                                        nativeInterestCents = liveSchedule.nativeInterestCents,
+                                        myInterestCents = liveSchedule.myInterestCents,
+                                        installmentCount = liveSchedule.installmentCount,
+                                        sequenceNumber = draft.sequenceNumber,
+                                    )
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
-                                        Text(
-                                            text = "${draft.sequenceNumber.toString().padStart(2, '0')}  ${draft.dueDate.toDisplayString()}",
-                                            style = MonoFigureSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Text(
-                                            text = CurrencyFormatter.formatPhp(draft.expectedAmountCents),
-                                            style = MonoFigureSmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = "${draft.sequenceNumber.toString().padStart(2, '0')}  ${draft.dueDate.toDisplayString()}",
+                                                style = MonoFigureSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Text(
+                                                text = CurrencyFormatter.formatPhp(draft.expectedAmountCents),
+                                                style = MonoFigureSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                        if (draftSplit.nativeInterestCents > 0L || draftSplit.myInterestCents > 0L) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                if (draftSplit.nativeInterestCents > 0L) {
+                                                    Text(
+                                                        text = "Nat ${CurrencyFormatter.formatPhp(draftSplit.nativeInterestCents)}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = sourceTintPreview.copy(alpha = 0.9f),
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = "Prin ${CurrencyFormatter.formatPhp(draftSplit.principalCents)}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                    )
+                                                }
+                                                if (draftSplit.myInterestCents > 0L) {
+                                                    Text(
+                                                        text = "Net +${CurrencyFormatter.formatPhp(draftSplit.myInterestCents)}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = ledgerColors.sealedInk,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 

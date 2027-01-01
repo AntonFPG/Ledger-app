@@ -415,6 +415,8 @@ fun LoanDetailScreen(
                                             }
                                             FlatInstallmentRow(
                                                 installment = installment,
+                                                loan = loan,
+                                                installmentCount = detail.installments.size.coerceAtLeast(1),
                                                 loanLocked = loan.locked,
                                                 today = today,
                                                 onTap = {
@@ -872,7 +874,43 @@ private fun UnifiedLoanSummaryCard(
                     }
                     HorizontalDivider(color = ledgerColors.hairline)
                     val sourceAccent = fundingSourceColor(loan.parsedFundingSource)
-                    DetailPairRow("Principal", CurrencyFormatter.formatPhp(loan.principalCents))
+                    val termCount = loan.installmentCount.coerceAtLeast(1)
+                    val isMultiTerm = termCount > 1 && !loan.isShortTerm
+                    val isBiMonthly = isMultiTerm && loan.parsedFrequency == RepaymentFrequency.BI_MONTHLY && loan.durationMonths > 0
+                    val termSuffix = when {
+                        !isMultiTerm -> ""
+                        loan.parsedFrequency == RepaymentFrequency.MONTHLY -> "/mo"
+                        else -> "/term"
+                    }
+                    val perTerm = remember(loan.principalCents, loan.nativeInterestCents, loan.effectiveMyInterestCents, termCount) {
+                        ScheduleGenerator.splitForInstallment(
+                            principalCents = loan.principalCents,
+                            nativeInterestCents = loan.nativeInterestCents,
+                            myInterestCents = loan.effectiveMyInterestCents,
+                            installmentCount = termCount,
+                            sequenceNumber = 1,
+                        )
+                    }
+                    val perMonth = remember(loan.principalCents, loan.nativeInterestCents, loan.effectiveMyInterestCents, loan.durationMonths, isBiMonthly) {
+                        if (isBiMonthly) {
+                            ScheduleGenerator.splitForInstallment(
+                                principalCents = loan.principalCents,
+                                nativeInterestCents = loan.nativeInterestCents,
+                                myInterestCents = loan.effectiveMyInterestCents,
+                                installmentCount = loan.durationMonths,
+                                sequenceNumber = 1,
+                            )
+                        } else {
+                            null
+                        }
+                    }
+
+                    DetailPairRow(
+                        label = "Principal",
+                        value = CurrencyFormatter.formatPhp(loan.principalCents),
+                        subLabel = perMonth?.let { "${CurrencyFormatter.formatPhp(it.principalCents)}/mo" },
+                        subValue = if (isMultiTerm) "${CurrencyFormatter.formatPhp(perTerm.principalCents)}$termSuffix" else null,
+                    )
                     if (loan.nativeInterestCents > 0L) {
                         val nativePeriod = when (loan.parsedNativeInterestType) {
                             InterestType.FLAT_BI_MONTHLY -> "/bi-mo"
@@ -883,24 +921,33 @@ private fun UnifiedLoanSummaryCard(
                             label = "Source Native (${CurrencyFormatter.formatRateBps(loan.nativeInterestRateBps)}$nativePeriod)",
                             value = CurrencyFormatter.formatPhp(loan.nativeInterestCents),
                             valueColor = sourceAccent,
-                        )
-                        DetailPairRow(
-                            label = "Due to ${loan.fundingSourceLabel}",
-                            value = CurrencyFormatter.formatPhp(loan.sourcePaybackCents),
-                            valueColor = sourceAccent,
-                        )
-                    } else {
-                        DetailPairRow(
-                            label = "Due to ${loan.fundingSourceLabel}",
-                            value = CurrencyFormatter.formatPhp(loan.sourcePaybackCents),
-                            valueColor = sourceAccent,
+                            subLabel = perMonth?.let { "${CurrencyFormatter.formatPhp(it.nativeInterestCents)}/mo" },
+                            subValue = if (isMultiTerm) "${CurrencyFormatter.formatPhp(perTerm.nativeInterestCents)}$termSuffix" else null,
                         )
                     }
                     DetailPairRow(
-                        label = "My Net Income (${CurrencyFormatter.formatRateBps(loan.interestRateBps)})",
+                        label = "Due to ${loan.fundingSourceLabel}",
+                        value = CurrencyFormatter.formatPhp(loan.sourcePaybackCents),
+                        valueColor = sourceAccent,
+                        subLabel = perMonth?.let { "${CurrencyFormatter.formatPhp(it.sourcePaybackCents)}/mo" },
+                        subValue = if (isMultiTerm) "${CurrencyFormatter.formatPhp(perTerm.sourcePaybackCents)}$termSuffix" else null,
+                    )
+                    val myPeriod = when (loan.parsedInterestType) {
+                        InterestType.FLAT_BI_MONTHLY -> "/bi-mo"
+                        InterestType.FLAT_MONTHLY -> "/mo"
+                        else -> ""
+                    }
+                    DetailPairRow(
+                        label = "My Net Income (${CurrencyFormatter.formatRateBps(loan.interestRateBps)}$myPeriod)",
                         value = CurrencyFormatter.formatPhp(loan.effectiveMyInterestCents),
                         valueColor = if (loan.effectiveMyInterestCents > 0L) ledgerColors.sealedInk
                         else MaterialTheme.colorScheme.onSurfaceVariant,
+                        subLabel = perMonth?.let {
+                            if (loan.effectiveMyInterestCents > 0L) "${CurrencyFormatter.formatPhp(it.myInterestCents)}/mo" else null
+                        },
+                        subValue = if (isMultiTerm && loan.effectiveMyInterestCents > 0L) {
+                            "${CurrencyFormatter.formatPhp(perTerm.myInterestCents)}$termSuffix"
+                        } else null,
                     )
                     if (loan.totalLateFeesCents > 0L) {
                         DetailPairRow(
@@ -937,15 +984,43 @@ private fun UnifiedLoanSummaryCard(
 private fun DetailPairRow(
     label: String,
     value: String,
-    valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    subLabel: String? = null,
+    subValue: String? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MonoFigureSmall, color = valueColor)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (subLabel != null) {
+                Text(
+                    text = subLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                )
+            }
+        }
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(value, style = MonoFigureSmall, color = valueColor)
+            if (subValue != null) {
+                Text(
+                    text = subValue,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = valueColor.copy(alpha = 0.78f),
+                )
+            }
+        }
     }
 }
 
@@ -1003,11 +1078,23 @@ private fun UnifiedSealedCard(
 @Composable
 private fun FlatInstallmentRow(
     installment: Installment,
+    loan: Loan,
+    installmentCount: Int,
     loanLocked: Boolean,
     today: LedgerDate,
     onTap: () -> Unit,
 ) {
     val ledgerColors = LocalLedgerColors.current
+    val sourceAccent = fundingSourceColor(loan.parsedFundingSource)
+    val split = remember(loan.principalCents, loan.nativeInterestCents, loan.effectiveMyInterestCents, installmentCount, installment.sequenceNumber) {
+        ScheduleGenerator.splitForInstallment(
+            principalCents = loan.principalCents,
+            nativeInterestCents = loan.nativeInterestCents,
+            myInterestCents = loan.effectiveMyInterestCents,
+            installmentCount = installmentCount,
+            sequenceNumber = installment.sequenceNumber,
+        )
+    }
     val isOverdue = installment.isOverdueOn(today)
     val dueDate = LedgerDate.parseOrNull(installment.dueDateIso)
     val daysLeft = installment.daysUntilDue(today)
@@ -1098,6 +1185,36 @@ private fun FlatInstallmentRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = secondaryColor,
             )
+            if (split.nativeInterestCents > 0L || split.myInterestCents > 0L) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (split.nativeInterestCents > 0L) {
+                        Text(
+                            text = "Nat ${CurrencyFormatter.formatPhp(split.nativeInterestCents)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = sourceAccent.copy(alpha = 0.9f),
+                            maxLines = 1,
+                        )
+                    } else {
+                        Text(
+                            text = "Prin ${CurrencyFormatter.formatPhp(split.principalCents)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                            maxLines = 1,
+                        )
+                    }
+                    if (split.myInterestCents > 0L) {
+                        Text(
+                            text = "Net +${CurrencyFormatter.formatPhp(split.myInterestCents)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ledgerColors.sealedInk,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
         Text(
             text = CurrencyFormatter.formatPhp(installment.totalDueCents),
